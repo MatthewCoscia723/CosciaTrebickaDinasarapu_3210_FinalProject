@@ -89,18 +89,6 @@ const leafMaterials = [
   new THREE.MeshStandardMaterial({map: leafTexture, color: 0xA9E79B, side: THREE.DoubleSide})
     ];
 
-// IMPORTANT: Radius of the highlighted circle under the center dot
-const highlightRadius = 2;
-
-// IMPORTANT: Number of grid squares across the highlight patch, where more drapes more closely over bumps
-const highlightSegments = 24;
-
-// IMPORTANT: Radius of the hole dug with each click, matching the highlight so the highlighted area is what gets dug
-const digRadius = highlightRadius;
-
-// IMPORTANT: How fast the center of the hole gets deeper while the mouse is held, in units per second
-const digSpeed = 2;
-
 // Sun light setup using a directional light to simulate sunlight
 const sunLight = new THREE.DirectionalLight(0xffe8b0, 1.0);
 
@@ -194,15 +182,6 @@ function getTerrainHeight(x, z) {
 
 // Array that stores every tree as {mesh, x, z, radius}
 const treeList = [];
-
-// Object that stores what the center dot's ray is hitting
-let currentHit = null;
-
-// Remembers which tree is highlighted
-let highlightedTree = null;
-
-// Whether the left mouse button is currently held down for digging
-let isDigging = false;
 
 // Clock that measures the time between frames
 const clock = new THREE.Clock();
@@ -405,10 +384,6 @@ let moveBackward = false;
 let moveLeft = false;
 let moveRight = false;
 
-// Animation timing for the player's walk and head bob
-let walkAnimationTime = 0;
-let headBobTime = 0;
-
 // Mouse sensitivity for camera control
 const mouseSensitivity = 0.002;
 
@@ -426,137 +401,6 @@ const groundHeight = getTerrainHeight(startX, startZ);
 
 // Set the camera position to the player's starting location, slightly above the ground
 camera.position.set(startX, groundHeight + playerEyeHeight, startZ);
-
-// Group that holds all invisible player body parts used for casting the player's shadow
-const playerShadow = new THREE.Group();
-
-// Position the player shadow group at the player's starting location
-playerShadow.position.set(startX, groundHeight, startZ);
-
-// Adds the player's shadow to the scene.
-scene.add(playerShadow);
-
-// Player body mesh (torso)
-const playerBody = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.25, 0.32, 0.85, 8),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player body mesh for shadow casting and rendering
-playerBody.castShadow = true;
-playerBody.material.colorWrite = false;
-playerBody.material.depthWrite = false;
-playerShadow.add(playerBody);
-
-// Sets the player's body position relative to the player shadow group
-playerBody.position.set(0, 1.2, 0);
-
-// Player head mesh
-const playerHead = new THREE.Mesh(
-  new THREE.SphereGeometry(0.25, 8, 8),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player head mesh for shadow casting and rendering
-playerHead.castShadow = true;
-playerHead.material.colorWrite = false;
-playerHead.material.depthWrite = false;
-playerShadow.add(playerHead);
-
-// Sets the player's head position relative to the player shadow group
-playerHead.position.set(
-  0,
-  1.65,
-  0
-);
-
-// Player left leg mesh
-const playerLeftLeg = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.10, 0.12, 0.8, 6),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player left leg mesh for shadow casting and rendering
-playerLeftLeg.castShadow = true;
-playerLeftLeg.material.colorWrite = false;
-playerLeftLeg.material.depthWrite = false;
-playerShadow.add(playerLeftLeg);
-
-// Sets the player's left leg position relative to the player shadow group
-playerLeftLeg.position.set(
-  -0.18,
-  0.4,
-  0
-);
-
-// Sets the player's left leg rotation relative to the player shadow group
-playerLeftLeg.rotation.z = 0.06;
-
-// Player right leg mesh
-const playerRightLeg = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.10, 0.12, 0.8, 6),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player right leg mesh for shadow casting and rendering
-playerRightLeg.castShadow = true;
-playerRightLeg.material.colorWrite = false;
-playerRightLeg.material.depthWrite = false;
-playerShadow.add(playerRightLeg);
-
-// Sets the player's right leg position relative to the player shadow group
-playerRightLeg.position.set(
-  0.18,
-  0.4,
-  0
-);
-
-// Sets the player's right leg rotation relative to the player shadow group
-playerRightLeg.rotation.z = -0.06;
-
-// Player left arm mesh
-const playerLeftArm = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.08, 0.10, 0.6, 6),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player left arm mesh for shadow casting and rendering
-playerLeftArm.castShadow = true;
-playerLeftArm.material.colorWrite = false;
-playerLeftArm.material.depthWrite = false;
-playerShadow.add(playerLeftArm);
-
-// Sets the player's left arm position relative to the player shadow group
-playerLeftArm.position.set(
-  -0.34,
-  1.08,
-  0
-);
-
-// Sets the player's left arm rotation relative to the player shadow group
-playerLeftArm.rotation.z = -0.22;
-
-// Player right arm mesh
-const playerRightArm = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.08, 0.10, 0.6, 6),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player right arm mesh for shadow casting and rendering
-playerRightArm.castShadow = true;
-playerRightArm.material.colorWrite = false;
-playerRightArm.material.depthWrite = false;
-playerShadow.add(playerRightArm);
-
-// Sets the player's right arm position relative to the player shadow group
-playerRightArm.position.set(
-  0.34,
-  1.08,
-  0
-);
-
-// Sets the player's right arm rotation relative to the player shadow group
-playerRightArm.rotation.z = 0.22;
 
 // Tree Grammars
 // Tree 1: deterministic (same each time)
@@ -580,7 +424,7 @@ for (let i = 0; i < 150; i++) {
   tree.rotation.y = Math.random() * Math.PI * 2;
   tree.position.set(x, getTerrainHeight(x, z), z);
   scene.add(tree);
-  treeList.push({mesh: tree, x: x, z: z, radius: 1, shrunk: false, shrinking: false, shrinkTime: 0});
+  treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
 
 // Spawn 100 of tree2 (same backbone as above)
@@ -595,7 +439,7 @@ for (let i = 0; i < 150; i++) {
   tree.rotation.y = Math.random() * Math.PI * 2;
   tree.position.set(x, getTerrainHeight(x, z), z);
   scene.add(tree);
-  treeList.push({mesh: tree, x: x, z: z, radius: 1, shrunk: false, shrinking: false, shrinkTime: 0});
+  treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
 
 // Spawn 100 of tree3 (same backbone as above)
@@ -610,186 +454,8 @@ for (let i = 0; i < 150; i++) {
   tree.rotation.y = Math.random() * Math.PI * 2;
   tree.position.set(x, getTerrainHeight(x, z), z);
   scene.add(tree);
-  treeList.push({mesh: tree, x: x, z: z, radius: 1, shrunk: false, shrinking: false, shrinkTime: 0});
+  treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
-
-
-// Raycaster that finds what the center dot is pointing at
-const raycaster = new THREE.Raycaster();
-
-// Screen position the ray is cast through, where (0, 0) is the exact center of the screen
-const rayScreenPosition = new THREE.Vector2(0, 0);
-
-// Function that casts a ray through the center dot and stores the closest thing it hits
-function updateRaycaster() {
-  raycaster.setFromCamera(rayScreenPosition, camera);
-
-  // Collects the terrain and every tree mesh as things the ray can hit
-  const targets = [terrain];
-  for (const tree of treeList) {
-    targets.push(tree.mesh);
-  }
-
-  const hits = raycaster.intersectObjects(targets, true); // True also checks the part inside each tree
-
-  // Keeps only the closest hit, or null when the ray hits nothing
-  if (hits.length > 0) {
-    currentHit = hits[0];
-  } else {
-    currentHit = null;
-  }
-
-  let hitTree = null;
-
-  // Checks whether the ray hit a tree by searching through all tree groups
-  if (currentHit && currentHit.object.parent) {
-    for (const tree of treeList) {
-      if (tree.mesh === currentHit.object.parent) {
-        hitTree = tree.mesh;
-        // stop searching if the tree was found
-        break;
-      }
-    }
-  }
-
-  // If it's not a highlighted tree, make the tree normal looking
-  if (highlightedTree != hitTree) {
-    if (highlightedTree) {
-      for (const branch of highlightedTree.children) {
-        if (branch.userData.isBranch) {
-          branch.material.map = barkTexture;
-          branch.material.color.set(0x888888);
-          branch.material.needsUpdate = true;
-        }
-      }
-    }
-
-    highlightedTree = hitTree;
-
-    // If it's a highlighted tree, update color and material
-    if (highlightedTree) {
-      for (const branch of highlightedTree.children) {
-        if (branch.userData.isBranch) {
-          branch.material.map = null;
-          branch.material.color.set(0xaaaa00);
-          branch.material.needsUpdate = true;
-        }
-      }
-    }
-  }
-}
-
-// When there is a click on a highlighted tree and its not already shrunk, prepare to shrink it.
-window.addEventListener("click", () => {
-  if (document.pointerLockElement !== renderer.domElement) {
-    return;
-  }
-
-  for (const tree of treeList) {
-    if (tree.mesh === highlightedTree && !tree.shrunk) {
-      tree.shrunk = true;
-      tree.shrinking = true;
-      break;
-    }
-  }
-});
-
-// Function that draws a soft glowing circle onto a canvas to use as the highlight's texture
-function createHighlightTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const context = canvas.getContext("2d");
-
-  // Fades from yellow in the middle to fully transparent at the edge
-  const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gradient.addColorStop(0, "rgba(255, 230, 80, 0.2)");
-  gradient.addColorStop(0.7, "rgba(255, 230, 80, 0.15)");
-  gradient.addColorStop(1, "rgba(255, 230, 80, 0)");
-
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(canvas);
-}
-
-// Patch that drapes over the terrain under the center dot
-const highlightPatch = new THREE.Mesh(
-  new THREE.PlaneGeometry(highlightRadius * 2, highlightRadius * 2, highlightSegments, highlightSegments).rotateX(-Math.PI / 2),
-  new THREE.MeshBasicMaterial({
-    map: createHighlightTexture(),
-    transparent: true, // Lets the faded edge show the grass underneath
-    depthWrite: false, // Keeps the see-through patch from hiding things behind it
-    polygonOffset: true, // Draws the patch slightly in front of the terrain so they don't flicker
-    polygonOffsetFactor: -4
-  })
-);
-highlightPatch.visible = false;
-highlightPatch.frustumCulled = false; // Keeps Three.js from wrongly skipping the patch after its shape changes
-scene.add(highlightPatch);
-
-// Function that moves the highlight patch to the hit point and bends it to match the ground
-function updateHighlight() {
-  // Hides the patch when the ray isn't on the terrain
-  if (!currentHit || currentHit.object !== terrain) {
-    highlightPatch.visible = false;
-    return;
-  }
-
-  highlightPatch.visible = true;
-  const centerX = currentHit.point.x;
-  const centerZ = currentHit.point.z;
-  const positions = highlightPatch.geometry.attributes.position; // Attribute that stores the patch's vertices
-
-  // Iterates over every vertex in the patch, setting its height to the ground below it
-  for (let i = 0; i < positions.count; i++) {
-    const worldX = centerX + positions.getX(i);
-    const worldZ = centerZ + positions.getZ(i);
-    positions.setY(i, getTerrainHeight(worldX, worldZ) + 0.05); // Lifts it slightly so it sits on top of the grass
-  }
-  positions.needsUpdate = true; // Tells Three.js to send the new heights to the GPU
-
-  highlightPatch.position.set(centerX, 0, centerZ);
-}
-
-// Function that digs a smooth bowl-shaped hole in the terrain around a point
-function digHole(point, amount) {
-  const positions = terrain.geometry.attributes.position; // Attribute that stores every vertex's x, y, and z
-
-  // Iterates over every vertex in the terrain, lowering the ones inside the dig radius
-  for (let i = 0; i < positions.count; i++) {
-    const dx = positions.getX(i) - point.x;
-    const dz = positions.getZ(i) - point.z;
-    const distance = Math.sqrt(dx * dx + dz * dz);
-
-    // Skips vertices outside the hole
-    if (distance > digRadius) {
-      continue;
-    }
-
-    // Calculates 1 at the center of the hole down to 0 at its edge, curved so the sides slope smoothly
-    const falloff = (Math.cos((distance / digRadius) * Math.PI) + 1) / 2;
-    positions.setY(i, positions.getY(i) - amount * falloff);
-  }
-
-  positions.needsUpdate = true; // Tells Three.js to send the new heights to the GPU
-  terrain.geometry.computeVertexNormals(); // Recalculates the lighting so the hole's sides are shaded
-  terrain.geometry.computeBoundingSphere(); // Updates the bounds the raycaster uses to find the terrain
-}
-
-// Listener that starts digging when the left mouse button is pressed
-window.addEventListener("mousedown", (event) => {
-  if (event.button === 0 && document.pointerLockElement === renderer.domElement) {
-    isDigging = true;
-  }
-});
-
-// Listener that stops digging when the left mouse button is released
-window.addEventListener("mouseup", (event) => {
-  if (event.button === 0) {
-    isDigging = false;
-  }
-});
-
 
 // Initializes the WebGL Renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -965,10 +631,6 @@ function animate() {
   let movementX = 0;
   let movementZ = 0;
 
-  // Store the previous camera position for collision detection
-  const previousX = camera.position.x;
-  const previousZ = camera.position.z;
-
   // Handle player movement and collision detection (only when the pointer is locked to the game canvas)
   if (document.pointerLockElement === renderer.domElement) {
     if (moveForward) {
@@ -1062,61 +724,6 @@ function animate() {
       getTerrainHeight(camera.position.x, camera.position.z) + playerEyeHeight;
   }
 
-  // Determine if the player has actually moved this frame
-  const playerActuallyMoved =
-    camera.position.x !== previousX ||
-    camera.position.z !== previousZ;
-
-  // Keeps the invisible player shadow model underneath the first-person camera
-  const playerGroundHeight =
-    getTerrainHeight(camera.position.x, camera.position.z);
-
-  // Small offset used to position the player's shadow model relative to the camera and ground
-  const shadowOffset = 0.18;
-
-  // Position the player's shadow model slightly above the ground
-  playerShadow.position.set(
-    camera.position.x + Math.sin(yaw) * shadowOffset,
-    playerGroundHeight + shadowOffset,
-    camera.position.z + Math.cos(yaw) * shadowOffset
-  );
-
-  // Rotates the player's shadow model in the same direction the player is facing.
-  playerShadow.rotation.y = yaw;
-
-  // Update the player's animation and camera based on movement
-  if (playerActuallyMoved) {
-    walkAnimationTime += deltaTime * 8;
-    headBobTime += deltaTime * 2;
-  }
-
-  // Update the camera's pitch with head bobbing if the player has moved
-  if (playerActuallyMoved) {
-    camera.rotation.x = pitch + Math.sin(headBobTime) * 0.15;
-  } else {
-    camera.rotation.x = pitch;
-  }
-
-  // Calculate the swing for the player's limbs based on the walk animation time
-  const walkSwing = Math.sin(walkAnimationTime) * 0.4;
-
-  // Update the player's limb animations based on whether the player has moved
-  if (playerActuallyMoved) {
-    // Legs swing opposite each other
-    playerLeftLeg.rotation.x = walkSwing;
-    playerRightLeg.rotation.x = -walkSwing;
-
-    // Arms swing opposite the legs
-    playerLeftArm.rotation.x = -walkSwing * 0.9;
-    playerRightArm.rotation.x = walkSwing * 0.9;
-  } else {
-    // Return limbs to a neutral position when standing still
-    playerLeftLeg.rotation.x = 0;
-    playerRightLeg.rotation.x = 0;
-    playerLeftArm.rotation.x = 0;
-    playerRightArm.rotation.x = 0;
-  }
-
   // Position the flashlight at the camera's location and orient it in the direction the camera is facing
   flashLight.position.set(
     camera.position.x,
@@ -1129,32 +736,6 @@ function animate() {
 
   // Position the flashlight's target slightly ahead of the camera in the direction it is facing
   flashLight.target.position.copy(camera.position).add(flashLightDirection);
-
-  // For each tree, if its shrinking, gradually shrink it
-  for (const tree of treeList) {
-    if (tree.shrinking) {
-      tree.shrinkTime += deltaTime;
-      // controls shrink speed
-      let shrinkProgress = Math.min(tree.shrinkTime / 0.75, 1);
-      // controls shrink size
-      let scale = 1.5 - (0.60 * shrinkProgress);
-      tree.mesh.scale.set(scale, scale, scale);
-
-      // Check if the tree has finished shrinking
-      if (shrinkProgress >= 1) {
-        tree.shrinking = false;
-      }
-    }
-  }
-
-  updateRaycaster();
-
-  // Digs a little deeper every frame while the mouse is held on the terrain
-  if (isDigging && currentHit && currentHit.object === terrain) {
-    digHole(currentHit.point, digSpeed * deltaTime);
-  }
-
-  updateHighlight();
 
   renderer.render(scene, camera);
 }
