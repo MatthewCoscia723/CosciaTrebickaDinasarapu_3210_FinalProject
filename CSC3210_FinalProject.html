@@ -384,10 +384,6 @@ let moveBackward = false;
 let moveLeft = false;
 let moveRight = false;
 
-// Animation timing for the player's walk and head bob
-let walkAnimationTime = 0;
-let headBobTime = 0;
-
 // Mouse sensitivity for camera control
 const mouseSensitivity = 0.002;
 
@@ -405,137 +401,6 @@ const groundHeight = getTerrainHeight(startX, startZ);
 
 // Set the camera position to the player's starting location, slightly above the ground
 camera.position.set(startX, groundHeight + playerEyeHeight, startZ);
-
-// Group that holds all invisible player body parts used for casting the player's shadow
-const playerShadow = new THREE.Group();
-
-// Position the player shadow group at the player's starting location
-playerShadow.position.set(startX, groundHeight, startZ);
-
-// Adds the player's shadow to the scene.
-scene.add(playerShadow);
-
-// Player body mesh (torso)
-const playerBody = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.25, 0.32, 0.85, 8),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player body mesh for shadow casting and rendering
-playerBody.castShadow = true;
-playerBody.material.colorWrite = false;
-playerBody.material.depthWrite = false;
-playerShadow.add(playerBody);
-
-// Sets the player's body position relative to the player shadow group
-playerBody.position.set(0, 1.2, 0);
-
-// Player head mesh
-const playerHead = new THREE.Mesh(
-  new THREE.SphereGeometry(0.25, 8, 8),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player head mesh for shadow casting and rendering
-playerHead.castShadow = true;
-playerHead.material.colorWrite = false;
-playerHead.material.depthWrite = false;
-playerShadow.add(playerHead);
-
-// Sets the player's head position relative to the player shadow group
-playerHead.position.set(
-  0,
-  1.65,
-  0
-);
-
-// Player left leg mesh
-const playerLeftLeg = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.10, 0.12, 0.8, 6),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player left leg mesh for shadow casting and rendering
-playerLeftLeg.castShadow = true;
-playerLeftLeg.material.colorWrite = false;
-playerLeftLeg.material.depthWrite = false;
-playerShadow.add(playerLeftLeg);
-
-// Sets the player's left leg position relative to the player shadow group
-playerLeftLeg.position.set(
-  -0.18,
-  0.4,
-  0
-);
-
-// Sets the player's left leg rotation relative to the player shadow group
-playerLeftLeg.rotation.z = 0.06;
-
-// Player right leg mesh
-const playerRightLeg = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.10, 0.12, 0.8, 6),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player right leg mesh for shadow casting and rendering
-playerRightLeg.castShadow = true;
-playerRightLeg.material.colorWrite = false;
-playerRightLeg.material.depthWrite = false;
-playerShadow.add(playerRightLeg);
-
-// Sets the player's right leg position relative to the player shadow group
-playerRightLeg.position.set(
-  0.18,
-  0.4,
-  0
-);
-
-// Sets the player's right leg rotation relative to the player shadow group
-playerRightLeg.rotation.z = -0.06;
-
-// Player left arm mesh
-const playerLeftArm = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.08, 0.10, 0.6, 6),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player left arm mesh for shadow casting and rendering
-playerLeftArm.castShadow = true;
-playerLeftArm.material.colorWrite = false;
-playerLeftArm.material.depthWrite = false;
-playerShadow.add(playerLeftArm);
-
-// Sets the player's left arm position relative to the player shadow group
-playerLeftArm.position.set(
-  -0.34,
-  1.08,
-  0
-);
-
-// Sets the player's left arm rotation relative to the player shadow group
-playerLeftArm.rotation.z = -0.22;
-
-// Player right arm mesh
-const playerRightArm = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.08, 0.10, 0.6, 6),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-
-// Configure the player right arm mesh for shadow casting and rendering
-playerRightArm.castShadow = true;
-playerRightArm.material.colorWrite = false;
-playerRightArm.material.depthWrite = false;
-playerShadow.add(playerRightArm);
-
-// Sets the player's right arm position relative to the player shadow group
-playerRightArm.position.set(
-  0.34,
-  1.08,
-  0
-);
-
-// Sets the player's right arm rotation relative to the player shadow group
-playerRightArm.rotation.z = 0.22;
 
 // Tree Grammars
 // Tree 1: deterministic (same each time)
@@ -766,10 +631,6 @@ function animate() {
   let movementX = 0;
   let movementZ = 0;
 
-  // Store the previous camera position for collision detection
-  const previousX = camera.position.x;
-  const previousZ = camera.position.z;
-
   // Handle player movement and collision detection (only when the pointer is locked to the game canvas)
   if (document.pointerLockElement === renderer.domElement) {
     if (moveForward) {
@@ -861,61 +722,6 @@ function animate() {
     // Update the camera's vertical position to follow the terrain
     camera.position.y = 
       getTerrainHeight(camera.position.x, camera.position.z) + playerEyeHeight;
-  }
-
-  // Determine if the player has actually moved this frame
-  const playerActuallyMoved =
-    camera.position.x !== previousX ||
-    camera.position.z !== previousZ;
-
-  // Keeps the invisible player shadow model underneath the first-person camera
-  const playerGroundHeight =
-    getTerrainHeight(camera.position.x, camera.position.z);
-
-  // Small offset used to position the player's shadow model relative to the camera and ground
-  const shadowOffset = 0.18;
-
-  // Position the player's shadow model slightly above the ground
-  playerShadow.position.set(
-    camera.position.x + Math.sin(yaw) * shadowOffset,
-    playerGroundHeight + shadowOffset,
-    camera.position.z + Math.cos(yaw) * shadowOffset
-  );
-
-  // Rotates the player's shadow model in the same direction the player is facing.
-  playerShadow.rotation.y = yaw;
-
-  // Update the player's animation and camera based on movement
-  if (playerActuallyMoved) {
-    walkAnimationTime += deltaTime * 8;
-    headBobTime += deltaTime * 2;
-  }
-
-  // Update the camera's pitch with head bobbing if the player has moved
-  if (playerActuallyMoved) {
-    camera.rotation.x = pitch + Math.sin(headBobTime) * 0.15;
-  } else {
-    camera.rotation.x = pitch;
-  }
-
-  // Calculate the swing for the player's limbs based on the walk animation time
-  const walkSwing = Math.sin(walkAnimationTime) * 0.4;
-
-  // Update the player's limb animations based on whether the player has moved
-  if (playerActuallyMoved) {
-    // Legs swing opposite each other
-    playerLeftLeg.rotation.x = walkSwing;
-    playerRightLeg.rotation.x = -walkSwing;
-
-    // Arms swing opposite the legs
-    playerLeftArm.rotation.x = -walkSwing * 0.9;
-    playerRightArm.rotation.x = walkSwing * 0.9;
-  } else {
-    // Return limbs to a neutral position when standing still
-    playerLeftLeg.rotation.x = 0;
-    playerRightLeg.rotation.x = 0;
-    playerLeftArm.rotation.x = 0;
-    playerRightArm.rotation.x = 0;
   }
 
   // Position the flashlight at the camera's location and orient it in the direction the camera is facing
