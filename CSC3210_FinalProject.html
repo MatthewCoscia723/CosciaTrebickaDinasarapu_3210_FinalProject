@@ -66,6 +66,19 @@ const lacunarity = 2;
 // IMPORTANT: How many times the grass texture repeats across the terrain, where higher makes smaller grass detail
 const grassRepeat = 40;
 
+// IMPORTANT: Position of the campsite at the center of the map, which is the safezone where the player starts
+const campsiteX = 0;
+const campsiteZ = 0;
+
+// IMPORTANT: Radius of the campsite's safezone, where the creature can't follow the player
+const safeZoneRadius = 12;
+
+// IMPORTANT: Radius of the completely flat ground at the campsite, a bit bigger than the safezone
+const campsiteFlatRadius = 14;
+
+// IMPORTANT: Width of the ring around the flat ground where it blends back into the hills, where bigger is a gentler slope
+const campsiteBlendWidth = 10;
+
 // Loader that turns image files into textures
 const textureLoader = new THREE.TextureLoader();
 
@@ -197,8 +210,8 @@ const orbitRadius = 120;
 // Three.js's built in Perlin noise generator
 const noiseGenerator = new THREE.ImprovedNoise();
 
-// Random slice through the 3D noise so the terrain is different every reload
-const noiseSeed = Math.random() * 1000;
+// IMPORTANT: Fixed slice through the 3D noise so the terrain is the same every load, where a different number gives different hills
+const noiseSeed = 137.42;
 
 // Helper function that blends between a and b by the amount t
 function lerp(a, b, t) {
@@ -346,11 +359,24 @@ function createTerrain() {
   
   const positions = geometry.attributes.position; // Attribute that stores every vertex's x, y, and z
 
-  // Iterates over every vertex, raising it to the noise height at its x and z
+  // Height of the flat campsite ground, taken from the hills at its center so it blends in naturally
+  const campsiteHeight = fractalNoise(campsiteX * noiseScale, campsiteZ * noiseScale) * terrainHeight;
+
+  // Iterates over every vertex, raising it to the noise height and flattening the ones near the campsite
   for (let i = 0; i < positions.count; i++) {
     const x = positions.getX(i);
     const z = positions.getZ(i);
-    positions.setY(i, fractalNoise(x * noiseScale, z * noiseScale) * terrainHeight);
+    const hillHeight = fractalNoise(x * noiseScale, z * noiseScale) * terrainHeight;
+
+    // Calculates how far the vertex is from the center of the campsite
+    const dx = x - campsiteX;
+    const dz = z - campsiteZ;
+    const campsiteDistance = Math.sqrt(dx * dx + dz * dz);
+
+    // Calculates 0 on the flat ground up to 1 past the blend ring, eased so slope starts and ends gently
+    const hillAmount = THREE.MathUtils.smoothstep(campsiteDistance, campsiteFlatRadius, campsiteFlatRadius + campsiteBlendWidth);
+
+    positions.setY(i, lerp(campsiteHeight, hillHeight, hillAmount));
   }
 
   geometry.computeVertexNormals(); // Recalculates the lighting directions for the new shape
@@ -370,9 +396,9 @@ const terrainCenterY = getTerrainHeight(0, 0);
 // Player eye height above the ground
 const playerEyeHeight = 2;
 
-// Starting position of the player on the terrain
-const startX = 0;
-const startZ = 0;
+// Starting position of the player on the terrain, a few steps away from the campfire at the center of the terrain
+const startX = campsiteX;
+const startZ = campsiteZ + 5;
 
 // Player camera orientation
 let yaw = 0;
