@@ -630,6 +630,11 @@ function flatDistance(x1, z1, x2, z2) {
   return Math.sqrt(dx * dx + dz * dz);
 }
 
+// helper method for determining if a point is inside the safe zone
+function isInSafeZone(x, z) {
+  return flatDistance(x, z, campsiteX, campsiteZ) < safeZoneRadius;
+}
+
 // moves a creature one step, turns it towards that point, and returns true when it reaches the point
 function moveCreatureToward(targetX, targetZ, speed, deltaTime) {
   const dx = targetX - creature.position.x;
@@ -647,6 +652,10 @@ function moveCreatureToward(targetX, targetZ, speed, deltaTime) {
     creature.rotation.y = Math.atan2(dx,dz) + creatureFacingOffset;
   }
   
+  if (isInSafeZone(nextX, nextZ)) {
+    return true;
+  }
+  
   // keeps a creature there. height is taken into account by making it a function of x,z
   creature.position.set(nextX, getTerrainHeight(nextX, nextZ), nextZ);
   return arrived;
@@ -654,23 +663,34 @@ function moveCreatureToward(targetX, targetZ, speed, deltaTime) {
 
 // picks a random wander
 function pickWanderTarget() {
-  const offsetX = (Math.random() * 2 - 1) * creatureWanderRange;
-  const offsetZ = (Math.random() * 2 - 1) * creatureWanderRange;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const offsetX = (Math.random() * 2 - 1) * creatureWanderRange;
+    const offsetZ = (Math.random() * 2 - 1) * creatureWanderRange;
 
-  wanderTargetX = THREE.MathUtils.clamp(creature.position.x + offsetX, -terrainLimit, terrainLimit);
-  wanderTargetZ = THREE.MathUtils.clamp(creature.position.z + offsetZ, -terrainLimit, terrainLimit);
+    const x = THREE.MathUtils.clamp(creature.position.x + offsetX, -terrainLimit, terrainLimit);
+    const z = THREE.MathUtils.clamp(creature.position.z + offsetZ, -terrainLimit, terrainLimit);
+
+    if (!isInSafeZone(x, z)) {
+      wanderTargetX = x;
+      wanderTargetZ = z;
+      return;
+    }
+  }
 }
 
 // runs every frame for creature decisions on wandering
 function updateCreature(deltaTime) {
+  
+  // where the player is, how far they are, and whether they are in the safe zone
   const playerX = camera.position.x;
   const playerZ = camera.position.z;
   const playerDistance = flatDistance(creature.position.x, creature.position.z, playerX, playerZ);
+  const playerIsSafe = isInSafeZone (playerX, playerZ);
 
-  if (creatureState === "wander" && playerDistance < creatureDetectRange) {
+  if (creatureState === "wander" && playerDistance < creatureDetectRange && !playerIsSafe) {
     creatureState = "chase";
   }
-  else if (creatureState === "chase" && playerDistance > creatureLoseRange) {
+  else if (creatureState === "chase" && (playerDistance > creatureLoseRange || playerIsSafe)) {
     creatureState = "wander";
     wanderPauseTimer = creatureWanderPause;
   }
