@@ -114,6 +114,9 @@ const batteryBobSpeed = 2;
 // IMPORTANT: How far the batteries bob above and below their resting height
 const batteryBobHeight = 0.15;
 
+// IMPORTANT: How close the player has to get to a battery to pick it up
+const batteryPickupRadius = 1.5;
+
 // Loader that turns image files into textures
 const textureLoader = new THREE.TextureLoader();
 
@@ -602,7 +605,7 @@ const batteryGlowMaterial = new THREE.MeshStandardMaterial({
   emissiveIntensity: 1
 });
 
-// Array that stores every battery as {mesh, x, z}
+// Array that stores every battery as {mesh, x, z, collected}
 const batteryList = [];
 
 // Function that builds one battery out of a metal body, a glowing charge strip and a metal tip on top
@@ -667,11 +670,14 @@ for (let i = 0; i < batteryCount; i++) {
   const battery = createBattery();
   battery.position.set(spot.x, getTerrainHeight(spot.x, spot.z) + 0.6, spot.z);
   scene.add(battery);
-  batteryList.push({mesh: battery, x: spot.x, z: spot.z});
+  batteryList.push({mesh: battery, x: spot.x, z: spot.z, collected: false});
 }
 
 // Seconds of battery animation so far, used to drive the bobbing and the glow
 let batteryAnimationTime = 0;
+
+// Number of batteries the player has picked up so far
+let batteriesCollected = 0;
 
 // Function that spins and bobs every battery and pulses their glow, run once per frame
 function updateBatteries(deltaTime) {
@@ -682,8 +688,21 @@ function updateBatteries(deltaTime) {
 
   // Spins each battery and moves it up and down with the wave
   for (const battery of batteryList) {
+    // Skips batteries that were already picked up
+    if (battery.collected) {
+      continue;
+    }
+    
     battery.mesh.rotation.y += batterySpinSpeed * deltaTime;
     battery.mesh.position.y = getTerrainHeight(battery.x, battery.z) + 0.6 + wave * batteryBobHeight;
+
+    // Picks up the battery when the playuer is close enough, removing it from the world
+    if (flatDistance(camera.position.x, camera.position.z, battery.x, battery.z) < batteryPickupRadius) {
+      battery.collected = true;
+      scene.remove(battery.mesh);
+      batteriesCollected++;
+      console.log("Batteries collected: " + batteriesCollected + " / " + batteryCount); // Placeholder until the counter is added later
+    }
   }
 
   // Pulses the glow between dim and bright, which changes every battery at once since they share the material
