@@ -608,6 +608,49 @@ gltfLoader.load("assets/creature.glb", function(gltf) {
   playCreatureAnimation("idle"); // Starts the creature standing idle
 });
 
+// creature pathing variables
+const creatureDetectRange = 25;
+const creatureLoseRange = 40;
+const creatureWalkspeed = 3;
+const creatureRunSpeed = 8;
+const creatureWanderPause = 2;
+const creatureFacingOffset = 0;
+let creatureState = "wander";
+
+// variables for where the creature should go next
+let wanderTargetX = creatureStartX
+let wanderTargetY = creatureStartZ;
+let wanderPauseTimer = 0;
+
+// helper method for calculating the distance between target and creature (ignores height b/c it's already taken into account)
+function flatDistance(x1, z1, x2, z2) {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  return Math.sqrt(dx * dx + dz * dz);
+}
+
+// moves a creature one step, turns it towards that point, and returns true when it reaches the point
+function moveCreatureToward(targetX, targetZ, speed, deltaTime) {
+  const dx = targetX - creature.position.x;
+  const dz = targetZ - creature.position.z;
+  const distance = Math.sqrt(dx * dx + dz * dz);
+  const stepSize = speed * deltaTime;
+  const arrived = distance <= stepSize;
+
+  // works out where the creature ends up
+  let nextX = targetX;
+  let nextZ = targetZ;
+  if (!arrived) {
+    nextX = creature.position.x + (dx / distance) * stepSize;
+    nextZ = creature.position.z + (dz / distance) * stepSize;
+    creature.rotation.y = Math.atan2(dx,dz) + creatureFacingOffset;
+  }
+  
+  // keeps a creature there. height is taken into account by making it a function of x,z
+  creature.position.set(nextX, getTerrainHeight(nextX, nextZ), nextZ);
+  return arrived;
+}
+
 // Initializes the WebGL Renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
