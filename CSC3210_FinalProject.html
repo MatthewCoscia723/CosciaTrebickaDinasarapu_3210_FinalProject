@@ -587,7 +587,7 @@ gltfLoader.load("assets/creature.glb", function(gltf) {
     }
   });
 
-  creatureModel.scale.set(creatureScale, creatureScale, creatureScale); // Resizes the model evenly in every direction
+  creatureModel.scale.set(creatureScale*2, creatureScale*2, creatureScale*2); // Resizes the model evenly in every direction
 
   creature.add(creatureModel);
 
@@ -616,6 +616,7 @@ const creatureRunSpeed = 6;
 const creatureWanderRange = 50;
 const creatureWanderPause = 2;
 const creatureFacingOffset = 0;
+const creatureCatchDistance = 2;
 let creatureState = "wander";
 
 // variables for where the creature should go next
@@ -681,31 +682,48 @@ function pickWanderTarget() {
 // runs every frame for creature decisions on wandering
 function updateCreature(deltaTime) {
   
+  if (gameOver) {
+    return;
+  }
+  
   // where the player is, how far they are, and whether they are in the safe zone
   const playerX = camera.position.x;
   const playerZ = camera.position.z;
   const playerDistance = flatDistance(creature.position.x, creature.position.z, playerX, playerZ);
   const playerIsSafe = isInSafeZone (playerX, playerZ);
 
+  // starts chasing when the player comes close when they are wandering, unless they are in the safe zone
   if (creatureState === "wander" && playerDistance < creatureDetectRange && !playerIsSafe) {
     creatureState = "chase";
   }
+  // gives up when the creature is chasing and the player gets too far away
   else if (creatureState === "chase" && (playerDistance > creatureLoseRange || playerIsSafe)) {
     creatureState = "wander";
     wanderPauseTimer = creatureWanderPause;
   }
-  if (creatureState === "chase") {
+  // attacks the player when the creature is close enough
+  if (creatureState === "chase" && playerDistance < creatureCatchDistance) {
+    creature.rotation.y = Math.atan2(playerX - creature.position.x, playerZ - creature.position.z) + creatureFacingOffset;
+    playCreatureAnimation("attack");
+    endGame("caught");
+  }
+  // runs toward the player when the creature state is chase
+  else if (creatureState === "chase") {
     playCreatureAnimation("run");
     moveCreatureToward(playerX, playerZ, creatureRunSpeed, deltaTime);
   }
+  // wanders in the idle animation for some time
   else if (wanderPauseTimer > 0) {
     playCreatureAnimation("idle");
     wanderPauseTimer -= deltaTime;
 
+    // when enough time has passed, pick a new place to wander
     if (wanderPauseTimer <= 0) {
       pickWanderTarget();
     }
-  } else {
+  } 
+  // otherwise it's just always in the walking animation travelling to the new wandering place.
+  else {
     playCreatureAnimation("walk");
     const arrived = moveCreatureToward(wanderTargetX, wanderTargetZ, creatureWalkspeed, deltaTime);
     if (arrived) {
@@ -889,7 +907,7 @@ function animate() {
   let movementZ = 0;
 
   // Handle player movement and collision detection (only when the pointer is locked to the game canvas)
-  if (document.pointerLockElement === renderer.domElement) {
+  if (document.pointerLockElement === renderer.domElement && !gameOver) {
     if (moveForward) {
       movementX += forwardX;
       movementZ += forwardZ;
