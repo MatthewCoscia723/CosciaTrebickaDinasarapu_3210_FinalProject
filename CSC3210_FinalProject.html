@@ -610,10 +610,10 @@ gltfLoader.load("assets/creature.glb", function(gltf) {
 
 // creature pathing variables
 const creatureDetectRange = 25;
-const creatureLoseRange = 40;
+const creatureLoseRange = 50;
 const creatureWalkspeed = 3;
-const creatureRunSpeed = 8;
-const creatureWanderRange = 30;
+const creatureRunSpeed = 6;
+const creatureWanderRange = 50;
 const creatureWanderPause = 2;
 const creatureFacingOffset = 0;
 let creatureState = "wander";
@@ -663,11 +663,22 @@ function pickWanderTarget() {
 
 // runs every frame for creature decisions on wandering
 function updateCreature(deltaTime) {
-  if (document.pointerLockElement !== renderer.domElement) {
-    return;
-  }
+  const playerX = camera.position.x;
+  const playerZ = camera.position.z;
+  const playerDistance = flatDistance(creature.position.x, creature.position.z, playerX, playerZ);
 
-  if (wanderPauseTimer > 0) {
+  if (creatureState === "wander" && playerDistance < creatureDetectRange) {
+    creatureState = "chase";
+  }
+  else if (creatureState === "chase" && playerDistance > creatureLoseRange) {
+    creatureState = "wander";
+    wanderPauseTimer = creatureWanderPause;
+  }
+  if (creatureState === "chase") {
+    playCreatureAnimation("run");
+    moveCreatureToward(playerX, playerZ, creatureRunSpeed, deltaTime);
+  }
+  else if (wanderPauseTimer > 0) {
     playCreatureAnimation("idle");
     wanderPauseTimer -= deltaTime;
 
@@ -677,7 +688,6 @@ function updateCreature(deltaTime) {
   } else {
     playCreatureAnimation("walk");
     const arrived = moveCreatureToward(wanderTargetX, wanderTargetZ, creatureWalkspeed, deltaTime);
-
     if (arrived) {
       wanderPauseTimer = creatureWanderPause;
     }
