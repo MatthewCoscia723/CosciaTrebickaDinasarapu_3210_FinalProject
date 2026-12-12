@@ -91,10 +91,31 @@ const creatureStartX = 40;
 const creatureStartZ = -40;
 
 // IMPORTANT: Size of the creature model, where 1 is its original size of about 2.4 units tall
-const creatureScale = 1.2;
+const creatureScale = 2.4;
 
 // IMPORTANT: Seconds the creature takes to blend from one animation into the next, where 0 switches instantly
 const creatureBlendTime = 0.3;
+
+// IMPORTANT: Number of batteries the player has to collect
+const batteryCount = 6;
+
+// IMPORTANT: Closest a battery can spawn to the campsite, so the player has to go out into the forest
+const batteryCampDistance = 30;
+
+// IMPORTANT: Closest two batteries can spawn to each other, so they're spread around the map
+const batterySpacing = 30;
+
+// IMPORTANT: How fast the batteries spin, in radians per second
+const batterySpinSpeed = 1.5;
+
+// IMPORTANT: How fast the batteries bob up and down, where bigger is faster
+const batteryBobSpeed = 2;
+
+// IMPORTANT: How far the batteries bob above and below their resting height
+const batteryBobHeight = 0.15;
+
+// IMPORTANT: How close the player has to get to a battery to pick it up
+const batteryPickupRadius = 1.5;
 
 // Loader that turns image files into textures
 const textureLoader = new THREE.TextureLoader();
@@ -568,6 +589,126 @@ for (let i = 0; i < 150; i++) {
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
 
+// Shiny metal material for the battery's body, with a glossy clear coat on top like car paint
+const batteryBodyMaterial = new THREE.MeshPhysicalMaterial({
+  color: 0xb0b8c0,
+  metalness: 0.7,
+  roughness: 0.25,
+  clearcoat: 1,
+  clearcoatRoughness: 0.05
+});
+
+// Glowing green material for the battery's charge strip, so it can be spotted in the dark
+const batteryGlowMaterial = new THREE.MeshStandardMaterial({
+  color: 0x33ff66,
+  emissive: 0x33ff66,
+  emissiveIntensity: 1
+});
+
+// Array that stores every battery as {mesh, x, z, collected}
+const batteryList = [];
+
+// Function that builds one battery out of a metal body, a glowing charge strip and a metal tip on top
+function createBattery() {
+  const battery = new THREE.Group();
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.8, 24), batteryBodyMaterial);
+  body.castShadow = true;
+  battery.add(body);
+
+  // Makes the strip slightly wider than the body so it shows on the outside
+  const strip = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.2, 24), batteryGlowMaterial);
+  battery.add(strip);
+
+  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.1, 16), batteryBodyMaterial);
+  tip.position.y = 0.45; // Puts the tip on top of the body, which reaches up to 0.4
+  battery.add(tip);
+
+  return battery;
+}
+
+// Function that picks a random spot for a battery, away from the campsite, the other batteries, and the trees
+function getRandomBatteryPosition() {
+  const spawnRange = terrainSize - treeEdgeMargin * 2; // Width of the area batteries can spawn in, the same as the trees
+
+  // Keeps picking random spots until one passes every check
+  while (true) {
+    const x = Math.random() * spawnRange - spawnRange / 2;
+    const z = Math.random() * spawnRange - spawnRange / 2;
+    let spotIsClear = true;
+
+    // Rejects spots too close to the campsite
+    if (flatDistance(x, z, campsiteX, campsiteZ) < batteryCampDistance) {
+      spotIsClear = false;
+    }
+
+    // Rejects spots too close to a battery placed earlier
+    for (const battery of batteryList) {
+      if (flatDistance(x, z, battery.x, battery.z) < batterySpacing) {
+        spotIsClear = false;
+      }
+    }
+
+    // Rejects spots inside a tree, with extra room so the battery isn't hidden in the branches
+    for (const tree of treeList) {
+      if (flatDistance(x, z, tree.x, tree.z) < tree.radius + 1) {
+        spotIsClear = false;
+      }
+    }
+
+    // Returns the spot once it passes every check, which also ends the loop
+    if (spotIsClear) {
+      return {x: x, z: z};
+    }
+  }
+}
+
+// Spawns every battery at a random spot, floating a little above the ground
+for (let i = 0; i < batteryCount; i++) {
+  const spot = getRandomBatteryPosition();
+
+  const battery = createBattery();
+  battery.position.set(spot.x, getTerrainHeight(spot.x, spot.z) + 0.6, spot.z);
+  scene.add(battery);
+  batteryList.push({mesh: battery, x: spot.x, z: spot.z, collected: false});
+}
+
+// Seconds of battery animation so far, used to drive the bobbing and the glow
+let batteryAnimationTime = 0;
+
+// Number of batteries the player has picked up so far
+let batteriesCollected = 0;
+
+// Function that spins and bobs every battery and pulses their glow, run once per frame
+function updateBatteries(deltaTime) {
+  batteryAnimationTime += deltaTime;
+
+  // Calculates a wave that smoothly goes back and forth between -1 and 1
+  const wave = Math.sin(batteryAnimationTime * batteryBobSpeed);
+
+  // Spins each battery and moves it up and down with the wave, and picks it up when the player walks over one
+  for (const battery of batteryList) {
+    // Skips batteries that were already picked up
+    if (battery.collected) {
+      continue;
+    }
+    
+    battery.mesh.rotation.y += batterySpinSpeed * deltaTime;
+    battery.mesh.position.y = getTerrainHeight(battery.x, battery.z) + 0.6 + wave * batteryBobHeight;
+
+    // Picks up the battery when the player is close enough, removing it from the world
+    if (flatDistance(camera.position.x, camera.position.z, battery.x, battery.z) < batteryPickupRadius) {
+      battery.collected = true;
+      scene.remove(battery.mesh);
+      batteriesCollected++;
+      console.log("Batteries collected: " + batteriesCollected + " / " + batteryCount); // Placeholder until the counter is added later
+    }
+  }
+
+  // Pulses the glow between dim and bright, which changes every battery at once since they share the material
+  batteryGlowMaterial.emissiveIntensity = 0.75 + wave * 0.25;
+}
+
 // Group that holds the creature, which the AI moves around and the 3D model gets added to
 const creature = new THREE.Group();
 creature.position.set(creatureStartX, getTerrainHeight(creatureStartX, creatureStartZ), creatureStartZ);
@@ -587,7 +728,7 @@ gltfLoader.load("assets/creature.glb", function(gltf) {
     }
   });
 
-  creatureModel.scale.set(creatureScale*2, creatureScale*2, creatureScale*2); // Resizes the model evenly in every direction
+  creatureModel.scale.set(creatureScale, creatureScale, creatureScale); // Resizes the model evenly in every direction
 
   creature.add(creatureModel);
 
@@ -1249,6 +1390,9 @@ function animate() {
   // runs the creature's pathfinding for this frame
   updateCreature(deltaTime);
   
+  // Spins, bobs, and pulses the batteries for this frame
+  updateBatteries(deltaTime);
+
   // Advances the creature's animation by this frame's time, once its model has loaded
   if (creatureMixer !== null) {
     creatureMixer.update(deltaTime);
