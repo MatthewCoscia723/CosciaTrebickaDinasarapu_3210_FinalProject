@@ -149,6 +149,12 @@ const leafTexture = textureLoader.load("assets/treeLeaves.jpg");
 // Rock texturing for the stones around the campsite's fire pit
 const rockTexture = textureLoader.load("assets/darkRock.jpg");
 
+// Maroon canvas texture for the campsite's collapsed tent
+const tentTexture = textureLoader.load("assets/maroonCloth.jpg");
+
+// Chipped paint and rust texturing for the campsite's dead generator
+const generatorTexture = textureLoader.load("assets/paintedMetal.jpg");
+
 const leafGeometry = new THREE.SphereGeometry(0.6, 6, 5);
 const leafMaterials = [
   new THREE.MeshStandardMaterial({map: leafTexture, color: 0x276235, side: THREE.DoubleSide}),
@@ -670,6 +676,73 @@ knockedLog.rotation.y = 1.2; // Turns it so it no longer lines up with the fire
 knockedLog.position.set(-4, 0.3, 1);
 knockedLog.castShadow = true;
 campsite.add(knockedLog);
+
+// Maroon canvas material for the tent, and plain dark material for its poles
+const tentMaterial = new THREE.MeshStandardMaterial({map: tentTexture});
+const tentPoleMaterial = new THREE.MeshStandardMaterial({color: 0x333333, metalness: 0.5, roughness: 0.6});
+
+// Group for the collapsed tent, sagging and leaning to one side like a pole snapped
+const tent = new THREE.Group();
+tent.position.set(-6.5, 0, -5);
+tent.rotation.y = 0.6; // Turns the tent at an angle to the fire
+tent.rotation.z = 0.25; // Leans it to one side like it's falling over
+tent.scale.y = 0.6; // Squashes it down so it looks like it's sagging
+campsite.add(tent);
+
+// Tent body: a 3-sided cylinder in a triangle shape, laid on its side so one edge points up like a roof
+const tentBody = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 3, 3), tentMaterial);
+tentBody.rotation.x = -Math.PI / 2; // Lays it on its side with the roof edge pointing up
+tentBody.position.y = 0.6; // Lifts it so its flat bottom sits on the ground
+tentBody.castShadow = true;
+tent.add(tentBody);
+
+// Snapped tent pole lying in the dirt next to the tent
+const brokenPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), tentPoleMaterial);
+brokenPole.rotation.z = Math.PI / 2; // Lays the pole on its side
+brokenPole.rotation.y = -0.4;
+brokenPole.position.set(-4.8, 0.04, -3.4);
+brokenPole.castShadow = true;
+campsite.add(brokenPole);
+
+// Chipped paint with rust for the generator, and dark plastic for its control panel
+const generatorMaterial = new THREE.MeshStandardMaterial({map: generatorTexture, metalness: 0.3, roughness: 0.8});
+const generatorPanelMaterial = new THREE.MeshStandardMaterial({color: 0x222222});
+
+// Group for the dead generator, sitting a little crooked in the dirt
+const generator = new THREE.Group();
+generator.position.set(6, 0, -4);
+generator.rotation.y = -1.0; // Turns its control panel toward the fire
+generator.rotation.z = 0.05; // Tilts it slightly like it sank into the dirt on one side
+campsite.add(generator);
+
+// Main engine box
+const generatorBody = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 0.9), generatorMaterial);
+generatorBody.position.y = 0.45; // Lifts it so its bottom sits on the ground
+generatorBody.castShadow = true;
+generator.add(generatorBody);
+
+// Fuel tank lying on top of the engine box
+const generatorTank = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 1.1, 16), generatorMaterial);
+generatorTank.rotation.z = Math.PI / 2; // Lays the tank on its side along the box
+generatorTank.position.y = 1.15; // Rests it on top of the box, which reaches up to 0.9
+generatorTank.castShadow = true;
+generator.add(generatorTank);
+
+// Exhaust pipe sticking up from one end
+const generatorExhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.4, 8), generatorMaterial);
+generatorExhaust.position.set(0.55, 1.1, -0.25);
+generatorExhaust.castShadow = true;
+generator.add(generatorExhaust);
+
+// Control panel on the front of the box
+const generatorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.05), generatorPanelMaterial);
+generatorPanel.position.set(0, 0.5, 0.47); // Puts it just in front of the box's front face
+generator.add(generatorPanel);
+
+// Dead indicator light on the panel
+const generatorLight = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshStandardMaterial({color: 0x440000}));
+generatorLight.position.set(0.18, 0.58, 0.5);
+generator.add(generatorLight);
 
 // Shiny metal material for the battery's body, with a glossy clear coat on top like car paint
 const batteryBodyMaterial = new THREE.MeshPhysicalMaterial({
