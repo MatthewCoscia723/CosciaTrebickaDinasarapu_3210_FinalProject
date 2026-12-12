@@ -104,6 +104,18 @@
         margin-bottom: 20px;
       }
 
+      #batteryCounter {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%); /* Centers the text horizontally */
+        color: white;
+        font-family: Arial, sans-serif;
+        font-size: 24px;
+        text-shadow: 0 0 4px black; /* Keeps the text readable against the bright sky */
+        pointer-events: none;
+        z-index: 10;
+      }
     </style>
 </head>
 <body>
@@ -133,6 +145,7 @@
       <button id="tryAgainButton">Try Again</button>
     </div>
     <div id="crosshair"></div>
+    <div id="batteryCounter"></div>
   <!-- Three.js Dependencies -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/ImprovedNoise.js"></script>
@@ -204,10 +217,31 @@ const creatureStartX = 40;
 const creatureStartZ = -40;
 
 // IMPORTANT: Size of the creature model, where 1 is its original size of about 2.4 units tall
-const creatureScale = 1.2;
+const creatureScale = 2.4;
 
 // IMPORTANT: Seconds the creature takes to blend from one animation into the next, where 0 switches instantly
 const creatureBlendTime = 0.3;
+
+// IMPORTANT: Number of batteries the player has to collect
+const batteryCount = 6;
+
+// IMPORTANT: Closest a battery can spawn to the campsite, so the player has to go out into the forest
+const batteryCampDistance = 30;
+
+// IMPORTANT: Closest two batteries can spawn to each other, so they're spread around the map
+const batterySpacing = 30;
+
+// IMPORTANT: How fast the batteries spin, in radians per second
+const batterySpinSpeed = 1.5;
+
+// IMPORTANT: How fast the batteries bob up and down, where bigger is faster
+const batteryBobSpeed = 2;
+
+// IMPORTANT: How far the batteries bob above and below their resting height
+const batteryBobHeight = 0.15;
+
+// IMPORTANT: How close the player has to get to a battery to pick it up
+const batteryPickupRadius = 1.5;
 
 // Loader that turns image files into textures
 const textureLoader = new THREE.TextureLoader();
@@ -223,6 +257,15 @@ const barkTexture = textureLoader.load("assets/treeBark.jpg");
 
 // Tree leaf texturing
 const leafTexture = textureLoader.load("assets/treeLeaves.jpg");
+
+// Rock texturing for the stones around the campsite's fire pit
+const rockTexture = textureLoader.load("assets/darkRock.jpg");
+
+// Maroon canvas texture for the campsite's collapsed tent
+const tentTexture = textureLoader.load("assets/maroonCloth.jpg");
+
+// Chipped paint and rust texturing for the campsite's dead generator
+const generatorTexture = textureLoader.load("assets/paintedMetal.jpg");
 
 const leafGeometry = new THREE.SphereGeometry(0.6, 6, 5);
 const leafMaterials = [
@@ -347,7 +390,7 @@ function getTerrainHeight(x, z) {
   return lerp(back, front, fracZ);
 }
 
-// Array that stores every tree as {mesh, x, z, radius}
+// Array that stores every tree and solid campsite piece as {mesh, x, z, radius}
 const treeList = [];
 
 // Clock that measures the time between frames
@@ -722,6 +765,297 @@ for (let i = 0; i < 150; i++) {
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
 
+// Group that holds every piece of the abandoned campsite, sitting flat on the ground at the campsite's center
+const campsite = new THREE.Group();
+campsite.position.set(campsiteX, getTerrainHeight(campsiteX, campsiteZ), campsiteZ);
+scene.add(campsite);
+
+// Function that builds the fire pit out of scorched ground, a ring of rough stones, and charred logs in the middle
+function createFirePit() {
+  const firePit = new THREE.Group();
+  
+  // Dark circle that looks like scorched ground covered in ash
+  const ash = new THREE.Mesh(new THREE.CircleGeometry(1.1, 24), new THREE.MeshStandardMaterial({color: 0x1a1a1a}));
+  ash.rotation.x = -Math.PI / 2; // Lays the circle flat on the ground
+  ash.position.y = 0.02; // Lifts it slightly so it doesn't flicker against the grass
+  ash.receiveShadow = true;
+  firePit.add(ash);
+
+  // Builds a ring of 10 stones, each tilted and sized a little differently so they look natural
+  const stoneGeometry = new THREE.DodecahedronGeometry(0.25);
+  const stoneMaterial = new THREE.MeshStandardMaterial({map: rockTexture, flatShading: true});
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2; // Spreads the stones evenly around the circle
+    const stone = new THREE.Mesh(stoneGeometry, stoneMaterial);
+    stone.position.set(Math.cos(angle) * 1.2, 0.12, Math.sin(angle) * 1.2);
+    stone.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    const size = 0.8 + Math.random() * 0.5;
+    stone.scale.set(size, size * 0.7, size); // Squashes the stone a little bit so it sits flatter
+    stone.castShadow = true;
+    firePit.add(stone);
+  }
+
+  // Lays 3 charred logs across each other in the middle, like a fire that burned down
+  const charredLogMaterial = new THREE.MeshStandardMaterial({map: barkTexture, color: 0x2b2b2b});
+  for (let i = 0; i < 3; i++) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.6, 8), charredLogMaterial);
+    log.rotation.z = Math.PI / 2; // Lays the log on its side
+    log.rotation.y = i * Math.PI / 3; // Turns each log a third of the way around so they form a star
+    log.position.y = 0.12 + i * 0.08; // Stacks the logs so they rest on each other instead of overlapping
+    log.castShadow = true;
+    firePit.add(log);
+  }
+
+  return firePit;
+}
+
+campsite.add(createFirePit()); // Puts the fire pit at the center of the campsite
+
+// Shape and weathered bark material shared by the old logs people used to sit on
+const benchLogGeometry = new THREE.CylinderGeometry(0.3, 0.3, 2.5, 10);
+const benchLogMaterial = new THREE.MeshStandardMaterial({map: barkTexture, color: 0x7a6a58});
+
+// Log behind the firepit, still where someone left it
+const benchLog = new THREE.Mesh(benchLogGeometry, benchLogMaterial);
+benchLog.rotation.z = Math.PI / 2; // Lays the log on its side
+benchLog.position.set(0, 0.3, -3.5);
+benchLog.castShadow = true;
+campsite.add(benchLog); 
+
+// Log knocked away from the fire at an angle, as if someone left in a hurry
+const knockedLog = new THREE.Mesh(benchLogGeometry, benchLogMaterial);
+knockedLog.rotation.z = Math.PI / 2; // Lays the log on its side
+knockedLog.rotation.y = 1.2; // Turns it so it no longer lines up with the fire
+knockedLog.position.set(-4, 0.3, 1);
+knockedLog.castShadow = true;
+campsite.add(knockedLog);
+
+// Maroon canvas material for the tent, and plain dark material for its poles
+const tentMaterial = new THREE.MeshStandardMaterial({map: tentTexture});
+const tentPoleMaterial = new THREE.MeshStandardMaterial({color: 0x333333, metalness: 0.5, roughness: 0.6});
+
+// Group for the collapsed tent, sagging and leaning to one side like a pole snapped
+const tent = new THREE.Group();
+tent.position.set(-6.5, 0, -5);
+tent.rotation.y = 0.6; // Turns the tent at an angle to the fire
+tent.rotation.z = 0.25; // Leans it to one side like it's falling over
+tent.scale.y = 0.6; // Squashes it down so it looks like it's sagging
+campsite.add(tent);
+
+// Tent body: a 3-sided cylinder in a triangle shape, laid on its side so one edge points up like a roof
+const tentBody = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 3, 3), tentMaterial);
+tentBody.rotation.x = -Math.PI / 2; // Lays it on its side with the roof edge pointing up
+tentBody.position.y = 0.6; // Lifts it so its flat bottom sits on the ground
+tentBody.castShadow = true;
+tent.add(tentBody);
+
+// Snapped tent pole lying in the dirt next to the tent
+const brokenPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), tentPoleMaterial);
+brokenPole.rotation.z = Math.PI / 2; // Lays the pole on its side
+brokenPole.rotation.y = -0.4;
+brokenPole.position.set(-4.8, 0.04, -3.4);
+brokenPole.castShadow = true;
+campsite.add(brokenPole);
+
+// Chipped paint with rust for the generator, and dark plastic for its control panel
+const generatorMaterial = new THREE.MeshStandardMaterial({map: generatorTexture, metalness: 0.3, roughness: 0.8});
+const generatorPanelMaterial = new THREE.MeshStandardMaterial({color: 0x222222});
+
+// Group for the dead generator, sitting a little crooked in the dirt
+const generator = new THREE.Group();
+generator.position.set(6, 0, -4);
+generator.rotation.y = -1.0; // Turns its control panel toward the fire
+generator.rotation.z = 0.05; // Tilts it slightly like it sank into the dirt on one side
+campsite.add(generator);
+
+// Main engine box
+const generatorBody = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 0.9), generatorMaterial);
+generatorBody.position.y = 0.45; // Lifts it so its bottom sits on the ground
+generatorBody.castShadow = true;
+generator.add(generatorBody);
+
+// Fuel tank lying on top of the engine box
+const generatorTank = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 1.1, 16), generatorMaterial);
+generatorTank.rotation.z = Math.PI / 2; // Lays the tank on its side along the box
+generatorTank.position.y = 1.15; // Rests it on top of the box, which reaches up to 0.9
+generatorTank.castShadow = true;
+generator.add(generatorTank);
+
+// Exhaust pipe sticking up from one end
+const generatorExhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.4, 8), generatorMaterial);
+generatorExhaust.position.set(0.55, 1.1, -0.25);
+generatorExhaust.castShadow = true;
+generator.add(generatorExhaust);
+
+// Control panel on the front of the box
+const generatorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.05), generatorPanelMaterial);
+generatorPanel.position.set(0, 0.5, 0.47); // Puts it just in front of the box's front face
+generator.add(generatorPanel);
+
+// Dead indicator light on the panel
+const generatorLight = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshStandardMaterial({color: 0x440000}));
+generatorLight.position.set(0.18, 0.58, 0.5);
+generator.add(generatorLight);
+
+// Function that adds collision circles along a campsite piece's own length, so the player bumps into its actual shape
+function addCollisionCircles(piece, offsets, radius) {
+  for (const offset of offsets) {
+    const point = piece.localToWorld(new THREE.Vector3(0, offset, 0)); // Converts a spot along the piece's length into a world position
+    treeList.push({mesh: piece, x: point.x, z: point.z, radius: radius});
+  }
+}
+
+// Calculates every campsite piece's final world position, which localToWorld needs before the first frame is drawn
+campsite.updateMatrixWorld(true);
+
+// Adds the solid campsite pieces to the tree list, so the player bunmps into them the same way as trees
+addCollisionCircles(campsite, [0], 1.4); // Fire pit, which sits at the campsite's center
+addCollisionCircles(benchLog, [-0.75, 0, 0.75], 0.5);
+addCollisionCircles(knockedLog, [-0.75, 0, 0.75], 0.5);
+addCollisionCircles(tentBody, [-1, 0, 1], 1);
+addCollisionCircles(generatorBody, [0], 0.9);
+
+// Shiny metal material for the battery's body, with a glossy clear coat on top like car paint
+const batteryBodyMaterial = new THREE.MeshPhysicalMaterial({
+  color: 0xb0b8c0,
+  metalness: 0.7,
+  roughness: 0.25,
+  clearcoat: 1,
+  clearcoatRoughness: 0.05
+});
+
+// Glowing green material for the battery's charge strip, so it can be spotted in the dark
+const batteryGlowMaterial = new THREE.MeshStandardMaterial({
+  color: 0x33ff66,
+  emissive: 0x33ff66,
+  emissiveIntensity: 1
+});
+
+// Array that stores every battery as {mesh, x, z, collected}
+const batteryList = [];
+
+// Function that builds one battery out of a metal body, a glowing charge strip and a metal tip on top
+function createBattery() {
+  const battery = new THREE.Group();
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.8, 24), batteryBodyMaterial);
+  body.castShadow = true;
+  battery.add(body);
+
+  // Makes the strip slightly wider than the body so it shows on the outside
+  const strip = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.2, 24), batteryGlowMaterial);
+  battery.add(strip);
+
+  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.1, 16), batteryBodyMaterial);
+  tip.position.y = 0.45; // Puts the tip on top of the body, which reaches up to 0.4
+  battery.add(tip);
+
+  return battery;
+}
+
+// Function that picks a random spot for a battery, away from the campsite, the other batteries, and the trees
+function getRandomBatteryPosition() {
+  const spawnRange = terrainSize - treeEdgeMargin * 2; // Width of the area batteries can spawn in, the same as the trees
+
+  // Keeps picking random spots until one passes every check
+  while (true) {
+    const x = Math.random() * spawnRange - spawnRange / 2;
+    const z = Math.random() * spawnRange - spawnRange / 2;
+    let spotIsClear = true;
+
+    // Rejects spots too close to the campsite
+    if (flatDistance(x, z, campsiteX, campsiteZ) < batteryCampDistance) {
+      spotIsClear = false;
+    }
+
+    // Rejects spots too close to a battery placed earlier
+    for (const battery of batteryList) {
+      if (flatDistance(x, z, battery.x, battery.z) < batterySpacing) {
+        spotIsClear = false;
+      }
+    }
+
+    // Rejects spots inside a tree, with extra room so the battery isn't hidden in the branches
+    for (const tree of treeList) {
+      if (flatDistance(x, z, tree.x, tree.z) < tree.radius + 1) {
+        spotIsClear = false;
+      }
+    }
+
+    // Returns the spot once it passes every check, which also ends the loop
+    if (spotIsClear) {
+      return {x: x, z: z};
+    }
+  }
+}
+
+// Spawns every battery at a random spot, floating a little above the ground
+for (let i = 0; i < batteryCount; i++) {
+  const spot = getRandomBatteryPosition();
+
+  const battery = createBattery();
+  battery.position.set(spot.x, getTerrainHeight(spot.x, spot.z) + 0.6, spot.z);
+  scene.add(battery);
+  batteryList.push({mesh: battery, x: spot.x, z: spot.z, collected: false});
+}
+
+// Seconds of battery animation so far, used to drive the bobbing and the glow
+let batteryAnimationTime = 0;
+
+// Number of batteries the player has picked up so far
+let batteriesCollected = 0;
+
+// Text at the top of the screen that shows how many batteries have been collected
+const batteryCounter = document.getElementById("batteryCounter");
+
+// Function that updates the battery counter's text, and tells the player to head back once every battery is found
+function updateBatteryCounter() {
+  if (batteriesCollected === batteryCount) {
+    batteryCounter.textContent = "All batteries found! Return to the campsite";
+  } else {
+    batteryCounter.textContent = "Batteries: " + batteriesCollected + " / " + batteryCount;
+  }
+}
+
+updateBatteryCounter(); // Shows the starting count of 0
+
+// Function that spins and bobs every battery and pulses their glow, run once per frame
+function updateBatteries(deltaTime) {
+  batteryAnimationTime += deltaTime;
+
+  // Calculates a wave that smoothly goes back and forth between -1 and 1
+  const wave = Math.sin(batteryAnimationTime * batteryBobSpeed);
+
+  // Spins each battery and moves it up and down with the wave, and picks it up when the player walks over one
+  for (const battery of batteryList) {
+    // Skips batteries that were already picked up
+    if (battery.collected) {
+      continue;
+    }
+    
+    battery.mesh.rotation.y += batterySpinSpeed * deltaTime;
+    battery.mesh.position.y = getTerrainHeight(battery.x, battery.z) + 0.6 + wave * batteryBobHeight;
+
+    // Picks up the battery when the player is close enough, removing it from the world
+    if (flatDistance(camera.position.x, camera.position.z, battery.x, battery.z) < batteryPickupRadius) {
+      battery.collected = true;
+      scene.remove(battery.mesh);
+      batteriesCollected++;
+      updateBatteryCounter(); // Shows the new count at the top of the screen
+    }
+  }
+
+  // Pulses the glow between dim and bright, which changes every battery at once since they share the material
+  batteryGlowMaterial.emissiveIntensity = 0.75 + wave * 0.25;
+}
+
+// Function that ends the game with a win once the player is back at the campsite with every battery
+function checkForWin() {
+  if (batteriesCollected === batteryCount && isInSafeZone(camera.position.x, camera.position.z)) {
+    endGame("win");
+  }
+}
+
 // Group that holds the creature, which the AI moves around and the 3D model gets added to
 const creature = new THREE.Group();
 creature.position.set(creatureStartX, getTerrainHeight(creatureStartX, creatureStartZ), creatureStartZ);
@@ -741,7 +1075,7 @@ gltfLoader.load("assets/creature.glb", function(gltf) {
     }
   });
 
-  creatureModel.scale.set(creatureScale*2, creatureScale*2, creatureScale*2); // Resizes the model evenly in every direction
+  creatureModel.scale.set(creatureScale, creatureScale, creatureScale); // Resizes the model evenly in every direction
 
   creature.add(creatureModel);
 
@@ -1471,6 +1805,12 @@ function animate() {
   // runs the creature's pathfinding for this frame
   updateCreature(deltaTime);
   
+  // Spins, bobs, and pulses the batteries for this frame
+  updateBatteries(deltaTime);
+
+  // Checks whether the player has won this frame
+  checkForWin();
+
   // Advances the creature's animation by this frame's time, once its model has loaded
   if (creatureMixer !== null) {
     creatureMixer.update(deltaTime);
