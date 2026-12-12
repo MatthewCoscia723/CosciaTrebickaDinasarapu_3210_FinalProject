@@ -88,6 +88,9 @@ const campsiteZ = 0;
 // IMPORTANT: Radius of the campsite's safezone, where the creature can't follow the player
 const safeZoneRadius = 12;
 
+// IMPORTANT: Brightness of the campfire's light, which fades to nothing at the edge of the safezone
+const fireLightIntensity = 2;
+
 // IMPORTANT: Radius of the completely flat ground at the campsite, a bit bigger than the safezone
 const campsiteFlatRadius = 14;
 
@@ -276,7 +279,7 @@ let currentCreatureAction = null;
 const flashLightDirection = new THREE.Vector3();
 
 // Controls the sun and moon orbit around the terrain
-let orbitAngle = 0;
+let orbitAngle = Math.PI * 1.5;
 const orbitSpeed = THREE.MathUtils.degToRad(1.5);
 const orbitRadius = 120;
 
@@ -755,12 +758,29 @@ function addCollisionCircles(piece, offsets, radius) {
 // Calculates every campsite piece's final world position, which localToWorld needs before the first frame is drawn
 campsite.updateMatrixWorld(true);
 
-// Adds the solid campsite pieces to the tree list, so the player bunmps into them the same way as trees
+// Adds the solid campsite pieces to the tree list, so the player bumps into them the same way as trees
 addCollisionCircles(campsite, [0], 1.4); // Fire pit, which sits at the campsite's center
 addCollisionCircles(benchLog, [-0.75, 0, 0.75], 0.5);
 addCollisionCircles(knockedLog, [-0.75, 0, 0.75], 0.5);
 addCollisionCircles(tentBody, [-1, 0, 1], 1);
 addCollisionCircles(generatorBody, [0], 0.9);
+
+// Warm light from the dying fire, which fades to nothing exactly at the edge of the safezone so the player can see where it's safe
+const fireLight = new THREE.PointLight(0xff7a2a, fireLightIntensity, safeZoneRadius, 1);
+fireLight.position.set(0, 0.6, 0); // Puts the light just above the fire pit's logs
+campsite.add(fireLight);
+
+// Seconds the fire has been burning, used to drive the flicker
+let fireTime = 0;
+
+// Function that animates the campfire, ran once per frame
+function updateCampfire(deltaTime) {
+  fireTime += deltaTime;
+
+  // Calculates an uneven flicker by mixing two waves at different speeds with a little randomness
+  const flicker = Math.sin(fireTime * 9) * 0.5 + Math.sin(fireTime * 23) * 0.3 + Math.random() * 0.2;
+  fireLight.intensity = fireLightIntensity * (1 + flicker * 0.15);
+}
 
 // Shiny metal material for the battery's body, with a glossy clear coat on top like car paint
 const batteryBodyMaterial = new THREE.MeshPhysicalMaterial({
@@ -1589,6 +1609,9 @@ function animate() {
 
   // Checks whether the player has won this frame
   checkForWin();
+
+  // Flickers the campfire for this frame 
+  updateCampfire(deltaTime);
 
   // Advances the creature's animation by this frame's time, once its model has loaded
   if (creatureMixer !== null) {
