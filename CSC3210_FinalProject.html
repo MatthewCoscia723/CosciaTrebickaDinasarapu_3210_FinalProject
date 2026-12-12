@@ -732,6 +732,87 @@ function updateCreature(deltaTime) {
   }
 }
 
+// navigation grid for A* pathfinding
+const navCellSize = 1;
+const creatureRadius = 1;
+const navGridSize = Math.ceil(terrainSize / navCellSize)
+const navGrid = [];
+
+// helper method that returns which grid square a world position is in, kept inside the grid
+function worldToCell(x, z) {
+  return {
+    col: THREE.MathUtils.clamp(Math.floor((x + terrainSize / 2) / navCellSize), 0, navGridSize - 1),
+    row: THREE.MathUtils.clamp(Math.floor((z + terrainSize / 2) / navCellSize), 0, navGridSize - 1)
+  };
+}
+
+// helper method that returns the world position at the center of a grid square
+function cellToWorld(col, row) {
+  return {
+    x: -terrainSize / 2 + (col + 0.5) * navCellSize,
+    z: -terrainSize / 2 + (row + 0.5) * navCellSize
+  };
+}
+
+// function that checks whether the creature can go to a point without touching a tree or going into the safe zone
+function isSpotClear(x, z) {
+  if (flatDistance(x, z, campsiteX, campsiteZ) < safeZoneRadius + creatureRadius) {
+    return false;
+  }
+
+  for (const tree of treeList) {
+    if  (flatDistance(x, z, tree.x, tree.z) < tree.radius + creatureRadius) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// builds the grid once at the start of the game since the trees never move
+let navBlockedCount = 0;
+for (let row = 0; row < navGridSize; row++) {
+  navGrid.push([]);
+
+  for (let col = 0; col < navGridSize; col++) {
+    const center = cellToWorld(col, row);
+    const walkable = isSpotClear(center.x, center.z);
+    navGrid[row].push(walkable);
+
+    if (!walkable) {
+      navBlockedCount++;
+    }
+  }
+}
+
+// group that holds the marker (G enables the marker)
+// IMPORTANT: USED FOR OUR DEBUGGING; (could possibly show during presentation(?))
+const navDebug = new THREE.Group();
+navDebug.visible = false;
+scene.add(navDebug);
+
+// red dots on every blocked grid square
+const blockedDotPositions = [];
+for (let row = 0; row < navGridSize; row++) {
+  for (let col = 0; col < navGridSize; col++) {
+    if (!navGrid[row][col]) {
+      const center = cellToWorld(col, row);
+      blockedDotPositions.push(center.x, getTerrainHeight(center.x, center.z) + 0.3, center.z);
+    }
+  }
+}
+
+const blockedDotGeometry = new THREE.BufferGeometry();
+blockedDotGeometry.setAttribute("position", new THREE.Float32BufferAttribute(blockedDotPositions, 3));
+navDebug.add(new THREE.Points(blockedDotGeometry, new THREE.PointsMaterial({color: 0xff0000, size: 0.8})));
+
+// listens for when the g key is pressed to enable debug pathfinding
+document.addEventListener("keydown", function(event) {
+  if (event.code === "KeyG" && !event.repeat) {
+    navDebug.visible = !navDebug.visible;
+  }
+});
+
 // Initializes the WebGL Renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
