@@ -79,6 +79,12 @@ const campsiteFlatRadius = 14;
 // IMPORTANT: Width of the ring around the flat ground where it blends back into the hills, where bigger is a gentler slope
 const campsiteBlendWidth = 10;
 
+// IMPORTANT: Radius around the campsite where no trees spawn, between the flat ground and the end of the slope
+const campsiteClearingRadius = 18; 
+
+// IMPORTANT: Distance from the map's edge where no trees spawn
+const treeEdgeMargin = 10;
+
 // Loader that turns image files into textures
 const textureLoader = new THREE.TextureLoader();
 
@@ -388,6 +394,25 @@ function createTerrain() {
   return mesh;
 }
 
+// Function that picks a random spot for a tree, skipping the campsite clearing and the map's edge
+function getRandomTreePosition() {
+  const spawnRange = terrainSize - treeEdgeMargin * 2; // Width of the area trees can spawn in
+
+  // Keeps picking random spots until one lands outside the campsite clearing
+  while (true) {
+    const x = Math.random() * spawnRange - spawnRange / 2;
+    const z = Math.random() * spawnRange - spawnRange / 2;
+    const dx = x - campsiteX;
+    const dz = z - campsiteZ;
+    const campsiteDistance = Math.sqrt(dx * dx + dz * dz);
+
+    // Return the spot as soon as it's outside the clearing, which also ends the loop
+    if (campsiteDistance >= campsiteClearingRadius) {
+      return {x: x, z: z};
+    }
+  }
+}
+
 // Terrain mesh that the player walks on
 const terrain = createTerrain();
 scene.add(terrain);
@@ -436,14 +461,15 @@ const tree1Rules = {F: "F[+F]F[-F][+F]F"};
 const tree2Rules = {F: ["F[+F]F[-F]", "F[-F]F[+F]"]};
 const tree3Rules = {F: ["FF[+F][-F][+F]", "F[+FF][-F]F[+F]"]};
 
-// Spawn 100 of tree1 (deterministic ones)
+// Spawn 150 of tree1 (deterministic ones)
 for (let i = 0; i < 150; i++) {
   const instructions = LSystem("F", tree1Rules, 2);
   const tree = createTree(instructions, 1.75, Math.PI / 6);
 
-  // x and z coordinates to spawn them in
-  const x = Math.random() * 180 - 90;
-  const z = Math.random() * 180 - 90;
+  // Random spot to spawn the tree in, outside the campsite clearing
+  const spot = getRandomTreePosition();
+  const x = spot.x;
+  const z = spot.z;
 
   // scale the trees and place them
   tree.scale.set(1.5, 1.5, 1.5);
@@ -453,13 +479,15 @@ for (let i = 0; i < 150; i++) {
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
 
-// Spawn 100 of tree2 (same backbone as above)
+// Spawn 150 of tree2 (same backbone as above)
 for (let i = 0; i < 150; i++) {
   const instructions = LSystem("F", tree2Rules, 2);
   const tree = createTree(instructions, 1.75, Math.PI / 5);
 
-  const x = Math.random() * 180 - 90;
-  const z = Math.random() * 180 - 90;
+  // Random spot to spawn the tree in, outside the campsite clearing
+  const spot = getRandomTreePosition();
+  const x = spot.x;
+  const z = spot.z;
 
   tree.scale.set(1.5, 1.5, 1.5);
   tree.rotation.y = Math.random() * Math.PI * 2;
@@ -468,13 +496,15 @@ for (let i = 0; i < 150; i++) {
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
 
-// Spawn 100 of tree3 (same backbone as above)
+// Spawn 150 of tree3 (same backbone as above)
 for (let i = 0; i < 150; i++) {
   const instructions = LSystem("F", tree3Rules, 2);
   const tree = createTree(instructions, 1.75, Math.PI / 4);
 
-  const x = Math.random() * 180 - 90;
-  const z = Math.random() * 180 - 90;
+  // Random spot to spawn the tree in, outside the campsite clearing
+  const spot = getRandomTreePosition();
+  const x = spot.x;
+  const z = spot.z;
 
   tree.scale.set(1.5, 1.5, 1.5);
   tree.rotation.y = Math.random() * Math.PI * 2;
