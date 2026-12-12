@@ -66,6 +66,29 @@ const lacunarity = 2;
 // IMPORTANT: How many times the grass texture repeats across the terrain, where higher makes smaller grass detail
 const grassRepeat = 40;
 
+// IMPORTANT: Position of the campsite at the center of the map, which is the safezone where the player starts
+const campsiteX = 0;
+const campsiteZ = 0;
+
+// IMPORTANT: Radius of the campsite's safezone, where the creature can't follow the player
+const safeZoneRadius = 12;
+
+// IMPORTANT: Radius of the completely flat ground at the campsite, a bit bigger than the safezone
+const campsiteFlatRadius = 14;
+
+// IMPORTANT: Width of the ring around the flat ground where it blends back into the hills, where bigger is a gentler slope
+const campsiteBlendWidth = 10;
+
+// IMPORTANT: Radius around the campsite where no trees spawn, between the flat ground and the end of the slope
+const campsiteClearingRadius = 18; 
+
+// IMPORTANT: Distance from the map's edge where no trees spawn
+const treeEdgeMargin = 10;
+
+// IMPORTANT: Where the creature starts, out in the forest away from the campsite
+const creatureStartX = 40;
+const creatureStartZ = -40;
+
 // Loader that turns image files into textures
 const textureLoader = new THREE.TextureLoader();
 
@@ -186,6 +209,9 @@ const treeList = [];
 // Clock that measures the time between frames
 const clock = new THREE.Clock();
 
+// Whether the game has ended, so it can only end once
+let gameOver = false;
+
 // Reused vector that stores the flashlight's viewing direction
 const flashLightDirection = new THREE.Vector3();
 
@@ -197,8 +223,8 @@ const orbitRadius = 120;
 // Three.js's built in Perlin noise generator
 const noiseGenerator = new THREE.ImprovedNoise();
 
-// Random slice through the 3D noise so the terrain is different every reload
-const noiseSeed = Math.random() * 1000;
+// IMPORTANT: Fixed slice through the 3D noise so the terrain is the same every load, where a different number gives different hills
+const noiseSeed = 137.42;
 
 // Helper function that blends between a and b by the amount t
 function lerp(a, b, t) {
@@ -346,11 +372,24 @@ function createTerrain() {
   
   const positions = geometry.attributes.position; // Attribute that stores every vertex's x, y, and z
 
-  // Iterates over every vertex, raising it to the noise height at its x and z
+  // Height of the flat campsite ground, taken from the hills at its center so it blends in naturally
+  const campsiteHeight = fractalNoise(campsiteX * noiseScale, campsiteZ * noiseScale) * terrainHeight;
+
+  // Iterates over every vertex, raising it to the noise height and flattening the ones near the campsite
   for (let i = 0; i < positions.count; i++) {
     const x = positions.getX(i);
     const z = positions.getZ(i);
-    positions.setY(i, fractalNoise(x * noiseScale, z * noiseScale) * terrainHeight);
+    const hillHeight = fractalNoise(x * noiseScale, z * noiseScale) * terrainHeight;
+
+    // Calculates how far the vertex is from the center of the campsite
+    const dx = x - campsiteX;
+    const dz = z - campsiteZ;
+    const campsiteDistance = Math.sqrt(dx * dx + dz * dz);
+
+    // Calculates 0 on the flat ground up to 1 past the blend ring, eased so slope starts and ends gently
+    const hillAmount = THREE.MathUtils.smoothstep(campsiteDistance, campsiteFlatRadius, campsiteFlatRadius + campsiteBlendWidth);
+
+    positions.setY(i, lerp(campsiteHeight, hillHeight, hillAmount));
   }
 
   geometry.computeVertexNormals(); // Recalculates the lighting directions for the new shape
@@ -362,6 +401,36 @@ function createTerrain() {
   return mesh;
 }
 
+// Function that picks a random spot for a tree, skipping the campsite clearing and the map's edge
+function getRandomTreePosition() {
+  const spawnRange = terrainSize - treeEdgeMargin * 2; // Width of the area trees can spawn in
+
+  // Keeps picking random spots until one lands outside the campsite clearing
+  while (true) {
+    const x = Math.random() * spawnRange - spawnRange / 2;
+    const z = Math.random() * spawnRange - spawnRange / 2;
+    const dx = x - campsiteX;
+    const dz = z - campsiteZ;
+    const campsiteDistance = Math.sqrt(dx * dx + dz * dz);
+
+    // Return the spot as soon as it's outside the clearing, which also ends the loop
+    if (campsiteDistance >= campsiteClearingRadius) {
+      return {x: x, z: z};
+    }
+  }
+}
+
+// Function that ends the game, where result is "win" or "caught"
+function endGame(result) {
+  // Ignores any calls after the game has already ended
+  if (gameOver) {
+    return;
+  }
+
+  gameOver = true;
+  console.log("Game over: " + result); // Placeholder until the win and lose screens are added
+}
+
 // Terrain mesh that the player walks on
 const terrain = createTerrain();
 scene.add(terrain);
@@ -370,9 +439,9 @@ const terrainCenterY = getTerrainHeight(0, 0);
 // Player eye height above the ground
 const playerEyeHeight = 2;
 
-// Starting position of the player on the terrain
-const startX = 0;
-const startZ = 0;
+// Starting position of the player on the terrain, a few steps away from the campfire at the center of the terrain
+const startX = campsiteX;
+const startZ = campsiteZ + 5;
 
 // Player camera orientation
 let yaw = 0;
@@ -410,14 +479,15 @@ const tree1Rules = {F: "F[+F]F[-F][+F]F"};
 const tree2Rules = {F: ["F[+F]F[-F]", "F[-F]F[+F]"]};
 const tree3Rules = {F: ["FF[+F][-F][+F]", "F[+FF][-F]F[+F]"]};
 
-// Spawn 100 of tree1 (deterministic ones)
+// Spawn 150 of tree1 (deterministic ones)
 for (let i = 0; i < 150; i++) {
   const instructions = LSystem("F", tree1Rules, 2);
   const tree = createTree(instructions, 1.75, Math.PI / 6);
 
-  // x and z coordinates to spawn them in
-  const x = Math.random() * 180 - 90;
-  const z = Math.random() * 180 - 90;
+  // Random spot to spawn the tree in, outside the campsite clearing
+  const spot = getRandomTreePosition();
+  const x = spot.x;
+  const z = spot.z;
 
   // scale the trees and place them
   tree.scale.set(1.5, 1.5, 1.5);
@@ -427,13 +497,15 @@ for (let i = 0; i < 150; i++) {
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
 
-// Spawn 100 of tree2 (same backbone as above)
+// Spawn 150 of tree2 (same backbone as above)
 for (let i = 0; i < 150; i++) {
   const instructions = LSystem("F", tree2Rules, 2);
   const tree = createTree(instructions, 1.75, Math.PI / 5);
 
-  const x = Math.random() * 180 - 90;
-  const z = Math.random() * 180 - 90;
+  // Random spot to spawn the tree in, outside the campsite clearing
+  const spot = getRandomTreePosition();
+  const x = spot.x;
+  const z = spot.z;
 
   tree.scale.set(1.5, 1.5, 1.5);
   tree.rotation.y = Math.random() * Math.PI * 2;
@@ -442,13 +514,15 @@ for (let i = 0; i < 150; i++) {
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
 
-// Spawn 100 of tree3 (same backbone as above)
+// Spawn 150 of tree3 (same backbone as above)
 for (let i = 0; i < 150; i++) {
   const instructions = LSystem("F", tree3Rules, 2);
   const tree = createTree(instructions, 1.75, Math.PI / 4);
 
-  const x = Math.random() * 180 - 90;
-  const z = Math.random() * 180 - 90;
+  // Random spot to spawn the tree in, outside the campsite clearing
+  const spot = getRandomTreePosition();
+  const x = spot.x;
+  const z = spot.z;
 
   tree.scale.set(1.5, 1.5, 1.5);
   tree.rotation.y = Math.random() * Math.PI * 2;
@@ -456,6 +530,20 @@ for (let i = 0; i < 150; i++) {
   scene.add(tree);
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
+
+// Group that holds the creature, which the AI moves around and the 3D model gets added to
+const creature = new THREE.Group();
+creature.position.set(creatureStartX, getTerrainHeight(creatureStartX, creatureStartZ), creatureStartZ);
+scene.add(creature);
+
+// Red box that stands in for the creature until its 3D model is loaded
+const creaturePlaceholder = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 3, 1),
+  new THREE.MeshStandardMaterial({color: 0xff0000})
+);
+creaturePlaceholder.position.y = 1.5; // Lifts the box so its bottom sits on the ground at the group's position
+creaturePlaceholder.castShadow = true;
+creature.add(creaturePlaceholder);
 
 // Initializes the WebGL Renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true });
