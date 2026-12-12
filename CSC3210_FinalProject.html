@@ -737,6 +737,13 @@ function updateBatteries(deltaTime) {
   batteryGlowMaterial.emissiveIntensity = 0.75 + wave * 0.25;
 }
 
+// Function that ends the game with a win once the player is back at the campsite with every battery
+function checkForWin() {
+  if (batteriesCollected === batteryCount && isInSafeZone(camera.position.x, camera.position.z)) {
+    endGame("win");
+  }
+}
+
 // Group that holds the creature, which the AI moves around and the 3D model gets added to
 const creature = new THREE.Group();
 creature.position.set(creatureStartX, getTerrainHeight(creatureStartX, creatureStartZ), creatureStartZ);
@@ -1420,6 +1427,9 @@ function animate() {
   
   // Spins, bobs, and pulses the batteries for this frame
   updateBatteries(deltaTime);
+
+  // Checks whether the player has won this frame
+  checkForWin();
 
   // Advances the creature's animation by this frame's time, once its model has loaded
   if (creatureMixer !== null) {
