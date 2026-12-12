@@ -85,6 +85,10 @@ const campsiteClearingRadius = 18;
 // IMPORTANT: Distance from the map's edge where no trees spawn
 const treeEdgeMargin = 10;
 
+// IMPORTANT: Where the creature starts, out in the forest away from the campsite
+const creatureStartX = 40;
+const creatureStartZ = -40;
+
 // Loader that turns image files into textures
 const textureLoader = new THREE.TextureLoader();
 
@@ -204,6 +208,9 @@ const treeList = [];
 
 // Clock that measures the time between frames
 const clock = new THREE.Clock();
+
+// Whether the game has ended, so it can only end once
+let gameOver = false;
 
 // Reused vector that stores the flashlight's viewing direction
 const flashLightDirection = new THREE.Vector3();
@@ -413,6 +420,17 @@ function getRandomTreePosition() {
   }
 }
 
+// Function that ends the game, where result is "win" or "caught"
+function endGame(result) {
+  // Ignores any calls after the game has already ended
+  if (gameOver) {
+    return;
+  }
+
+  gameOver = true;
+  console.log("Game over: " + result); // Placeholder until the win and lose screens are added
+}
+
 // Terrain mesh that the player walks on
 const terrain = createTerrain();
 scene.add(terrain);
@@ -512,6 +530,20 @@ for (let i = 0; i < 150; i++) {
   scene.add(tree);
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
+
+// Group that holds the creature, which the AI moves around and the 3D model gets added to
+const creature = new THREE.Group();
+creature.position.set(creatureStartX, getTerrainHeight(creatureStartX, creatureStartZ), creatureStartZ);
+scene.add(creature);
+
+// Red box that stands in for the creature until its 3D model is loaded
+const creaturePlaceholder = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 3, 1),
+  new THREE.MeshStandardMaterial({color: 0xff0000})
+);
+creaturePlaceholder.position.y = 1.5; // Lifts the box so its bottom sits on the ground at the group's position
+creaturePlaceholder.castShadow = true;
+creature.add(creaturePlaceholder);
 
 // Initializes the WebGL Renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true });
