@@ -17,10 +17,121 @@
         border-radius: 50%;
         pointer-events: none;
         z-index: 10;
+        display: none;
       }
+
+      /* Title Screen */
+      #titleScreen {
+        position: fixed;
+        inset: 0;
+        background-color: rgba(0, 0, 0, 0.75);
+        color: white;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        z-index: 20;
+        font-family: Georgia, serif;
+        text-align: center;
+      }
+
+      /* Game title styling */
+      #titleScreen h1 {
+        font-size: 64px;
+        letter-spacing: 4px;
+        margin-bottom: 20px;
+      }
+
+      /* Game Controls Styling */
+      #gameControls {
+        margin: 15px 0 25px;
+      }
+
+      /* Game Controls Heading Styling */
+      #gameControls h2 {
+        font-size: 24px;
+        margin-bottom: 12px;
+      }
+
+      /* Game Controls Paragraph Styling */
+      #gameControls p {
+        font-size: 16px;
+        margin: 6px 0;
+      }
+
+      /* Game button styling */
+      #startButton, #playAgainButton, #tryAgainButton {
+        background-color: #151515;
+        color: white;
+        border: 2px solid white;
+        padding: 12px 35px;
+        font-size: 20px;
+        cursor: pointer;
+      }
+
+      /* Game button hover effect */
+      #startButton:hover, #playAgainButton:hover, #tryAgainButton:hover {
+        background-color: #333333;
+      }
+
+      /* Win and Lose Screens */
+      #winScreen, #loseScreen {
+        position: fixed;
+        inset: 0;
+        background-color: rgba(0, 0, 0, 0.85);
+        color: white;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        z-index: 20;
+        font-family: Georgia, serif;
+        text-align: center;
+      }
+
+      /* Win screen heading styling */
+      #winScreen h1 {
+        font-size: 64px;
+        letter-spacing: 4px;
+        color: #8cdb9e;
+        margin-bottom: 20px;
+      }
+
+      /* Lose screen heading styling */
+      #loseScreen h1 {
+        font-size: 64px;
+        letter-spacing: 4px;
+        color: #e05252;
+        margin-bottom: 20px;
+      }
+
     </style>
 </head>
 <body>
+    <div id="titleScreen">
+      <h1>Forest Horror</h1>
+      <p>Collect all batteries and return safely to the campsite.</p>
+      <div id="gameControls">
+        <h2>Game Controls</h2>
+        <p><strong>WASD:</strong> Move around</p>
+        <p><strong>Mouse:</strong> Look around</p>
+        <p><strong>F:</strong> Toggle flashlight</p>
+        <p><strong>Esc:</strong> Release mouse capture</p>
+        <p><strong>Left Click:</strong> Recapture mouse</p>
+      </div>
+      <button id="startButton">Start Game</button>
+    </div>
+    <div id="winScreen" style="display: none;">
+      <h1>You Win!</h1>
+      <p>You survived the forest.</p>
+      <p>You collected all batteries and returned safely to the campsite.</p>
+      <button id="playAgainButton">Play Again</button>
+    </div>
+    <div id="loseScreen" style="display: none;">
+      <h1>Game Over!</h1>
+      <p>The creature caught you.</p>
+      <p>You did not survive the forest.</p>
+      <button id="tryAgainButton">Try Again</button>
+    </div>
     <div id="crosshair"></div>
   <!-- Three.js Dependencies -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -241,6 +352,9 @@ const treeList = [];
 
 // Clock that measures the time between frames
 const clock = new THREE.Clock();
+
+// Whether the player has started the game
+let gameStarted = false;
 
 // Whether the game has ended, so it can only end once
 let gameOver = false;
@@ -464,13 +578,27 @@ function getRandomTreePosition() {
 
 // Function that ends the game, where result is "win" or "caught"
 function endGame(result) {
-  // Ignores any calls after the game has already ended
-  if (gameOver) {
+  // Ignores calls before the game starts or after it ends
+  if (!gameStarted || gameOver) {
     return;
   }
 
   gameOver = true;
-  console.log("Game over: " + result); // Placeholder until the win and lose screens are added
+
+  // Releases the mouse when the game ends
+  if (document.pointerLockElement) {
+    document.exitPointerLock();
+  }
+
+  // Hides the crosshair when the game ends
+  document.getElementById("crosshair").style.display = "none";
+
+  // Displays the appropriate end screen based on the game result
+  if (result === "win") {
+    document.getElementById("winScreen").style.display = "flex";
+  } else if (result === "caught") {
+    document.getElementById("loseScreen").style.display = "flex";
+  }
 }
 
 // Function that smoothly switches the creature to another animation, where name is "idle", "walk", "run", "attack", or "death"
@@ -709,7 +837,9 @@ function pickWanderTarget() {
 // runs every frame for creature decisions on wandering
 function updateCreature(deltaTime) {
   
-  if (gameOver) {
+  // Prevents the creature from moving when the game 
+  // hasn't started or when the game is over
+  if (!gameStarted || gameOver) {
     return;
   }
   
@@ -996,8 +1126,37 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // Softer shadow edges
 document.body.appendChild(renderer.domElement);
 
-// Click the game canvas to capture the mouse.
+// Starts the game when the Start Game button is clicked
+document.getElementById("startButton").addEventListener("click", function() {
+  gameStarted = true;
+  document.getElementById("titleScreen").style.display = "none";
+  document.getElementById("crosshair").style.display = "block";
+
+  // Captures the mouse for gameplay
+  const lockRequest = renderer.domElement.requestPointerLock();
+  
+  // Handles the promise rejection if the pointer lock request fails
+  if (lockRequest) {
+    lockRequest.catch(function() {});
+  }
+});
+
+// Restarts the game when the Play Again button is clicked
+document.getElementById("playAgainButton").addEventListener("click", function() {
+  window.location.reload();
+});
+
+// Restarts the game when the Try Again button is clicked
+document.getElementById("tryAgainButton").addEventListener("click", function() {
+  window.location.reload();
+});
+
+// Click the game canvas to capture the mouse during gameplay.
 renderer.domElement.addEventListener("click", function() {
+  if (!gameStarted || gameOver) {
+    return;
+  }
+
   const lockRequest = renderer.domElement.requestPointerLock();
 
   if (lockRequest) {
@@ -1007,7 +1166,7 @@ renderer.domElement.addEventListener("click", function() {
 
 // Listener that updates the camera orientation based on mouse movement when the pointer is locked
 document.addEventListener("mousemove", function(event) {
-  if (document.pointerLockElement === renderer.domElement) {
+  if (gameStarted && !gameOver && document.pointerLockElement === renderer.domElement) {
     yaw -= event.movementX * mouseSensitivity;
     pitch -= event.movementY * mouseSensitivity;
 
@@ -1021,6 +1180,10 @@ document.addEventListener("mousemove", function(event) {
 
 // Listener that handles key presses depending on the player movement
 document.addEventListener("keydown", function(event) {
+  if (!gameStarted || gameOver) {
+    return;
+  }
+
   if (event.code === "KeyW") {
     moveForward = true;
   }
@@ -1057,6 +1220,24 @@ document.addEventListener("keyup", function(event) {
   }
 });
 
+// Listener that resets player movement when the window loses focus
+window.addEventListener("blur", function() {
+  moveForward = false;
+  moveBackward = false;
+  moveLeft = false;
+  moveRight = false;
+});
+
+// Listener that resets player movement when the pointer lock is lost
+document.addEventListener("pointerlockchange", function() {
+  if (document.pointerLockElement !== renderer.domElement) {
+    moveForward = false;
+    moveBackward = false;
+    moveLeft = false;
+    moveRight = false;
+  }
+});
+
 // Function that resizes the renderer and camera when the window changes size
 function onWindowResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -1074,11 +1255,13 @@ function animate() {
   // Update the orbit angle for the sun and moon based on the elapsed time
   const deltaTime = clock.getDelta();
 
-  // Update the orbit angle, ensuring it does not exceed 270 degrees
-  orbitAngle = Math.min(
-    orbitAngle + orbitSpeed * deltaTime,
-    THREE.MathUtils.degToRad(270)
-  );
+  // Update the orbit angle only when the game is active
+  if (gameStarted && !gameOver) {
+    orbitAngle = Math.min(
+      orbitAngle + orbitSpeed * deltaTime,
+      THREE.MathUtils.degToRad(270)
+    );
+  }
 
   // Update the position of the sun based on the orbit angle
   sunLight.position.set(
@@ -1179,8 +1362,8 @@ function animate() {
   let movementX = 0;
   let movementZ = 0;
 
-  // Handle player movement and collision detection (only when the pointer is locked to the game canvas)
-  if (document.pointerLockElement === renderer.domElement && !gameOver) {
+  // Handle player movement and collision detection during active gameplay
+  if (gameStarted && !gameOver && document.pointerLockElement === renderer.domElement) {
     if (moveForward) {
       movementX += forwardX;
       movementZ += forwardZ;
