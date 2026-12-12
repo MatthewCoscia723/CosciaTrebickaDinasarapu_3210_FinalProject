@@ -105,6 +105,15 @@ const batteryCampDistance = 30;
 // IMPORTANT: Closest two batteries can spawn to each other, so they're spread around the map
 const batterySpacing = 30;
 
+// IMPORTANT: How fast the batteries spin, in radians per second
+const batterySpinSpeed = 1.5;
+
+// IMPORTANT: How fast the batteries bob up and down, where bigger is faster
+const batteryBobSpeed = 2;
+
+// IMPORTANT: How far the batteries bob above and below their resting height
+const batteryBobHeight = 0.15;
+
 // Loader that turns image files into textures
 const textureLoader = new THREE.TextureLoader();
 
@@ -659,6 +668,26 @@ for (let i = 0; i < batteryCount; i++) {
   battery.position.set(spot.x, getTerrainHeight(spot.x, spot.z) + 0.6, spot.z);
   scene.add(battery);
   batteryList.push({mesh: battery, x: spot.x, z: spot.z});
+}
+
+// Seconds of battery animation so far, used to drive the bobbing and the glow
+let batteryAnimationTime = 0;
+
+// Function that spins and bobs every battery and pulses their glow, run once per frame
+function updateBatteries(deltaTime) {
+  batteryAnimationTime += deltaTime;
+
+  // Calculates a wave that smoothly goes back and forth between -1 and 1
+  const wave = Math.sin(batteryAnimationTime * batteryBobSpeed);
+
+  // Spins each battery and moves it up and down with the wave
+  for (const battery of batteryList) {
+    battery.mesh.rotation.y += batterySpinSpeed * deltaTime;
+    battery.mesh.position.y = getTerrainHeight(battery.x, battery.z) + 0.6 + wave * batteryBobHeight;
+  }
+
+  // Pulses the glow between dim and bright, which changes every battery at once since they share the material
+  batteryGlowMaterial.emissiveIntensity = 0.75 + wave * 0.25;
 }
 
 // Group that holds the creature, which the AI moves around and the 3D model gets added to
@@ -1342,6 +1371,9 @@ function animate() {
   // runs the creature's pathfinding for this frame
   updateCreature(deltaTime);
   
+  // Spins, bobs, and pulses the batteries for this frame
+  updateBatteries(deltaTime);
+
   // Advances the creature's animation by this frame's time, once its model has loaded
   if (creatureMixer !== null) {
     creatureMixer.update(deltaTime);
