@@ -1,3 +1,4 @@
+<!DOCTYPE html>
 <html>
 <head>
     <title>CSC3210 Forest Fun</title>
@@ -163,12 +164,36 @@ const moonLight = new THREE.DirectionalLight(0xb7c9ff, 0.35);
 scene.add(moonLight.target);
 scene.add(moonLight);
 
+// Cast shadows from the moon light
+moonLight.castShadow = true;
+
+// Shadow map size for the moon light
+moonLight.shadow.mapSize.width = 2048;
+moonLight.shadow.mapSize.height = 2048;
+
+// Shadow camera frustum for the moon light
+moonLight.shadow.camera.left = -25;
+moonLight.shadow.camera.right = 25;
+moonLight.shadow.camera.top = 25;
+moonLight.shadow.camera.bottom = -25;
+
+// Shadow camera near and far planes for the moon light
+moonLight.shadow.camera.near = 1;
+moonLight.shadow.camera.far = 250;
+
 // Flashlight setup using a spotlight to simulate a flashlight
 const flashLight = new THREE.SpotLight(0xffffff, 1.35);
 flashLight.visible = false;
 flashLight.distance = 40;
 flashLight.angle = Math.PI / 6;
 flashLight.penumbra = 0.3;
+
+// Cast shadows from the flashlight
+flashLight.castShadow = true;
+
+// Shadow map size for the flashlight
+flashLight.shadow.mapSize.width = 1024;
+flashLight.shadow.mapSize.height = 1024;
 
 // Adds the flashlight and its target to the scene
 scene.add(flashLight);
@@ -1088,6 +1113,11 @@ function animate() {
     camera.position.z
   );
 
+  // Adjust the moonlight position to follow the moon object relative to the terrain center
+  moonLight.position.copy(moon.position)
+      .sub(new THREE.Vector3(0, terrainCenterY, 0))
+      .add(moonLight.target.position);
+
   // Calculate the height of the sun above the terrain to determine lighting conditions
   const sunHeight = sunLight.position.y - terrainCenterY;
 
@@ -1128,7 +1158,7 @@ function animate() {
 
     // Calculate the moon's intensity based on how far below the horizon the sun is
     const moonBlend = THREE.MathUtils.clamp((-sunHeight) / 25, 0, 1);
-    moonLight.intensity = 0.40 * moonBlend;
+    moonLight.intensity = 0.60 * moonBlend;
   }
 
   // Update the fog color to match the current background color
