@@ -686,7 +686,7 @@ function updateBatteries(deltaTime) {
   // Calculates a wave that smoothly goes back and forth between -1 and 1
   const wave = Math.sin(batteryAnimationTime * batteryBobSpeed);
 
-  // Spins each battery and moves it up and down with the wave
+  // Spins each battery and moves it up and down with the wave, and picks it up when the player walks over one
   for (const battery of batteryList) {
     // Skips batteries that were already picked up
     if (battery.collected) {
@@ -696,7 +696,7 @@ function updateBatteries(deltaTime) {
     battery.mesh.rotation.y += batterySpinSpeed * deltaTime;
     battery.mesh.position.y = getTerrainHeight(battery.x, battery.z) + 0.6 + wave * batteryBobHeight;
 
-    // Picks up the battery when the playuer is close enough, removing it from the world
+    // Picks up the battery when the player is close enough, removing it from the world
     if (flatDistance(camera.position.x, camera.position.z, battery.x, battery.z) < batteryPickupRadius) {
       battery.collected = true;
       scene.remove(battery.mesh);
