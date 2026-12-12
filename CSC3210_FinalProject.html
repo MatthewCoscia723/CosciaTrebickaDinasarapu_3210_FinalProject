@@ -31,6 +31,7 @@
 // Initializes the Scene
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb); // Initial daytime sky color.
+scene.fog = new THREE.FogExp2(0x0b1026, 0.025); // Adds exponential fog to the scene
 
 // Configures the Camera (Perspective Projection)
 // Arguments: Field of View (deg), Aspect Ratio, Near Clipping Plane, Far Clipping Plane
@@ -1129,6 +1130,9 @@ function animate() {
     const moonBlend = THREE.MathUtils.clamp((-sunHeight) / 25, 0, 1);
     moonLight.intensity = 0.40 * moonBlend;
   }
+
+  // Update the fog color to match the current background color
+  scene.fog.color.copy(scene.background);
 
   // Calculates the distance the player moves this frame
   const movementAmount = movementSpeed * deltaTime;
