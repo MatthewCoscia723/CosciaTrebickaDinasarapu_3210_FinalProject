@@ -24,6 +24,7 @@
   <!-- Three.js Dependencies -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/ImprovedNoise.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 
     <script type="module">
 
@@ -88,6 +89,12 @@ const treeEdgeMargin = 10;
 // IMPORTANT: Where the creature starts, out in the forest away from the campsite
 const creatureStartX = 40;
 const creatureStartZ = -40;
+
+// IMPORTANT: Size of the creature model, where 1 is its original size of about 2.4 units tall
+const creatureScale = 1.2;
+
+// IMPORTANT: Seconds the creature takes to blend from one animation into the next, where 0 switches instantly
+const creatureBlendTime = 0.3;
 
 // Loader that turns image files into textures
 const textureLoader = new THREE.TextureLoader();
@@ -211,6 +218,15 @@ const clock = new THREE.Clock();
 
 // Whether the game has ended, so it can only end once
 let gameOver = false;
+
+// Animation player for the creature, which stays null until its model finishes loading
+let creatureMixer = null;
+
+// Object that stores the creature's animations by name ("idle", "walk", "run", "attack", "death")
+const creatureActions = {};
+
+// Animation the creature is currently playing
+let currentCreatureAction = null;
 
 // Reused vector that stores the flashlight's viewing direction
 const flashLightDirection = new THREE.Vector3();
@@ -431,6 +447,27 @@ function endGame(result) {
   console.log("Game over: " + result); // Placeholder until the win and lose screens are added
 }
 
+// Function that smoothly switches the creature to another animation, where name is "idle", "walk", "run", "attack", or "death"
+function playCreatureAnimation(name) {
+  const nextAction = creatureActions[name];
+
+  // Ignores the call if the model hasn't loaded yet or that animation is already playing
+  if (nextAction === undefined || nextAction === currentCreatureAction) {
+    return;
+  }
+
+  // Starts the new animation from its first frame
+  nextAction.reset();
+  nextAction.play();
+
+  // Blends from the old animation into the new one so the switch isn't instant
+  if (currentCreatureAction !== null) {
+    currentCreatureAction.crossFadeTo(nextAction, creatureBlendTime, false);
+  }
+
+  currentCreatureAction = nextAction;
+}
+
 // Terrain mesh that the player walks on
 const terrain = createTerrain();
 scene.add(terrain);
@@ -536,14 +573,40 @@ const creature = new THREE.Group();
 creature.position.set(creatureStartX, getTerrainHeight(creatureStartX, creatureStartZ), creatureStartZ);
 scene.add(creature);
 
-// Red box that stands in for the creature until its 3D model is loaded
-const creaturePlaceholder = new THREE.Mesh(
-  new THREE.BoxGeometry(1, 3, 1),
-  new THREE.MeshStandardMaterial({color: 0xff0000})
-);
-creaturePlaceholder.position.y = 1.5; // Lifts the box so its bottom sits on the ground at the group's position
-creaturePlaceholder.castShadow = true;
-creature.add(creaturePlaceholder);
+// Loader that reads .glb 3D model files
+const gltfLoader = new THREE.GLTFLoader();
+
+// Loads the creature's 3D model and adds it to the creature group once the file finishes downloading
+gltfLoader.load("assets/creature.glb", function(gltf) {
+  const creatureModel = gltf.scene;
+
+  // Turns on shadows for every mesh inside the model
+  creatureModel.traverse(function(child) {
+    if (child.isMesh) {
+      child.castShadow = true;
+    }
+  });
+
+  creatureModel.scale.set(creatureScale, creatureScale, creatureScale); // Resizes the model evenly in every direction
+
+  creature.add(creatureModel);
+
+  // Creates the animation player that moves the model's bones, which animate() updates every frame
+  creatureMixer = new THREE.AnimationMixer(creatureModel);
+
+  // Makes a playable action for every animation in the file, stored by its name
+  for (const clip of gltf.animations) {
+    creatureActions[clip.name] = creatureMixer.clipAction(clip);
+  }
+  
+  // Makes the attack and death animations play once and hold their last pose instead of repeating
+  creatureActions.attack.setLoop(THREE.LoopOnce);
+  creatureActions.attack.clampWhenFinished = true;
+  creatureActions.death.setLoop(THREE.LoopOnce);
+  creatureActions.death.clampWhenFinished = true;
+
+  playCreatureAnimation("idle"); // Starts the creature standing idle
+});
 
 // Initializes the WebGL Renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -824,6 +887,11 @@ function animate() {
 
   // Position the flashlight's target slightly ahead of the camera in the direction it is facing
   flashLight.target.position.copy(camera.position).add(flashLightDirection);
+
+  // Advances the creature's animation by this frame's time, once its model has loaded
+  if (creatureMixer !== null) {
+    creatureMixer.update(deltaTime);
+  }
 
   renderer.render(scene, camera);
 }
