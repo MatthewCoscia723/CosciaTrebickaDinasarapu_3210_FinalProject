@@ -146,6 +146,9 @@ const barkTexture = textureLoader.load("assets/treeBark.jpg");
 // Tree leaf texturing
 const leafTexture = textureLoader.load("assets/treeLeaves.jpg");
 
+// Rock texturing for the stones around the campsite's fire pit
+const rockTexture = textureLoader.load("assets/darkRock.jpg");
+
 const leafGeometry = new THREE.SphereGeometry(0.6, 6, 5);
 const leafMaterials = [
   new THREE.MeshStandardMaterial({map: leafTexture, color: 0x276235, side: THREE.DoubleSide}),
@@ -602,6 +605,71 @@ for (let i = 0; i < 150; i++) {
   scene.add(tree);
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
+
+// Group that holds every piece of the abandoned campsite, sitting flat on the ground at the campsite's center
+const campsite = new THREE.Group();
+campsite.position.set(campsiteX, getTerrainHeight(campsiteX, campsiteZ), campsiteZ);
+scene.add(campsite);
+
+// Function that builds the fire pit out of scorched ground, a ring of rough stones, and charred logs in the middle
+function createFirePit() {
+  const firePit = new THREE.Group();
+  
+  // Dark circle that looks like scorched ground covered in ash
+  const ash = new THREE.Mesh(new THREE.CircleGeometry(1.1, 24), new THREE.MeshStandardMaterial({color: 0x1a1a1a}));
+  ash.rotation.x = -Math.PI / 2; // Lays the circle flat on the ground
+  ash.position.y = 0.02; // Lifts it slightly so it doesn't flicker against the grass
+  ash.receiveShadow = true;
+  firePit.add(ash);
+
+  // Builds a ring of 10 stones, each tilted and sized a little differently so they look natural
+  const stoneGeometry = new THREE.DodecahedronGeometry(0.25);
+  const stoneMaterial = new THREE.MeshStandardMaterial({map: rockTexture, flatShading: true});
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2; // Spreads the stones evenly around the circle
+    const stone = new THREE.Mesh(stoneGeometry, stoneMaterial);
+    stone.position.set(Math.cos(angle) * 1.2, 0.12, Math.sin(angle) * 1.2);
+    stone.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    const size = 0.8 + Math.random() * 0.5;
+    stone.scale.set(size, size * 0.7, size); // Squashes the stone a little bit so it sits flatter
+    stone.castShadow = true;
+    firePit.add(stone);
+  }
+
+  // Lays 3 charred logs across each other in the middle, like a fire that burned down
+  const charredLogMaterial = new THREE.MeshStandardMaterial({map: barkTexture, color: 0x2b2b2b});
+  for (let i = 0; i < 3; i++) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.6, 8), charredLogMaterial);
+    log.rotation.z = Math.PI / 2; // Lays the log on its side
+    log.rotation.y = i * Math.PI / 3; // Turns each log a third of the way around so they form a star
+    log.position.y = 0.12 + i * 0.08; // Stacks the logs so they rest on each other instead of overlapping
+    log.castShadow = true;
+    firePit.add(log);
+  }
+
+  return firePit;
+}
+
+campsite.add(createFirePit()); // Puts the fire pit at the center of the campsite
+
+// Shape and weathered bark material shared by the old logs people used to sit on
+const benchLogGeometry = new THREE.CylinderGeometry(0.3, 0.3, 2.5, 10);
+const benchLogMaterial = new THREE.MeshStandardMaterial({map: barkTexture, color: 0x7a6a58});
+
+// Log behind the firepit, still where someone left it
+const benchLog = new THREE.Mesh(benchLogGeometry, benchLogMaterial);
+benchLog.rotation.z = Math.PI / 2; // Lays the log on its side
+benchLog.position.set(0, 0.3, -3.5);
+benchLog.castShadow = true;
+campsite.add(benchLog); 
+
+// Log knocked away from the fire at an angle, as if someone left in a hurry
+const knockedLog = new THREE.Mesh(benchLogGeometry, benchLogMaterial);
+knockedLog.rotation.z = Math.PI / 2; // Lays the log on its side
+knockedLog.rotation.y = 1.2; // Turns it so it no longer lines up with the fire
+knockedLog.position.set(-4, 0.3, 1);
+knockedLog.castShadow = true;
+campsite.add(knockedLog);
 
 // Shiny metal material for the battery's body, with a glossy clear coat on top like car paint
 const batteryBodyMaterial = new THREE.MeshPhysicalMaterial({
