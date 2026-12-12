@@ -231,9 +231,9 @@ let currentCreatureAction = null;
 // Reused vector that stores the flashlight's viewing direction
 const flashLightDirection = new THREE.Vector3();
 
-// Controls the sun and moon orbit around the terrain
-let orbitAngle = 0;
-const orbitSpeed = THREE.MathUtils.degToRad(1.5);
+// Controls the orbit of the sun around the terrain
+let orbitAngle = THREE.MathUtils.degToRad(170);
+const orbitSpeed = THREE.MathUtils.degToRad(100 / 60);
 const orbitRadius = 120;
 
 // Three.js's built in Perlin noise generator
@@ -1047,7 +1047,12 @@ function animate() {
   
   // Update the orbit angle for the sun and moon based on the elapsed time
   const deltaTime = clock.getDelta();
-  orbitAngle += orbitSpeed * deltaTime;
+
+  // Update the orbit angle, ensuring it does not exceed 270 degrees
+  orbitAngle = Math.min(
+    orbitAngle + orbitSpeed * deltaTime,
+    THREE.MathUtils.degToRad(270)
+  );
 
   // Update the position of the sun based on the orbit angle
   sunLight.position.set(
