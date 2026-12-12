@@ -613,13 +613,14 @@ const creatureDetectRange = 25;
 const creatureLoseRange = 40;
 const creatureWalkspeed = 3;
 const creatureRunSpeed = 8;
+const creatureWanderRange = 30;
 const creatureWanderPause = 2;
 const creatureFacingOffset = 0;
 let creatureState = "wander";
 
 // variables for where the creature should go next
 let wanderTargetX = creatureStartX
-let wanderTargetY = creatureStartZ;
+let wanderTargetZ = creatureStartZ;
 let wanderPauseTimer = 0;
 
 // helper method for calculating the distance between target and creature (ignores height b/c it's already taken into account)
@@ -649,6 +650,38 @@ function moveCreatureToward(targetX, targetZ, speed, deltaTime) {
   // keeps a creature there. height is taken into account by making it a function of x,z
   creature.position.set(nextX, getTerrainHeight(nextX, nextZ), nextZ);
   return arrived;
+}
+
+// picks a random wander
+function pickWanderTarget() {
+  const offsetX = (Math.random() * 2 - 1) * creatureWanderRange;
+  const offsetZ = (Math.random() * 2 - 1) * creatureWanderRange;
+
+  wanderTargetX = THREE.MathUtils.clamp(creature.position.x + offsetX, -terrainLimit, terrainLimit);
+  wanderTargetZ = THREE.MathUtils.clamp(creature.position.z + offsetZ, -terrainLimit, terrainLimit);
+}
+
+// runs every frame for creature decisions on wandering
+function updateCreature(deltaTime) {
+  if (document.pointerLockElement !== renderer.domElement) {
+    return;
+  }
+
+  if (wanderPauseTimer > 0) {
+    playCreatureAnimation("idle");
+    wanderPauseTimer -= deltaTime;
+
+    if (wanderPauseTimer <= 0) {
+      pickWanderTarget();
+    }
+  } else {
+    playCreatureAnimation("walk");
+    const arrived = moveCreatureToward(wanderTargetX, wanderTargetZ, creatureWalkspeed, deltaTime);
+
+    if (arrived) {
+      wanderPauseTimer = creatureWanderPause;
+    }
+  }
 }
 
 // Initializes the WebGL Renderer
@@ -931,6 +964,9 @@ function animate() {
   // Position the flashlight's target slightly ahead of the camera in the direction it is facing
   flashLight.target.position.copy(camera.position).add(flashLightDirection);
 
+  // runs the creature's pathfinding for this frame
+  updateCreature(deltaTime);
+  
   // Advances the creature's animation by this frame's time, once its model has loaded
   if (creatureMixer !== null) {
     creatureMixer.update(deltaTime);
