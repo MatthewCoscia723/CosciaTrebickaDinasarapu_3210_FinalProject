@@ -735,7 +735,7 @@ function updateCreature(deltaTime) {
 
 // navigation grid for A* pathfinding
 const navCellSize = 1;
-const creatureRadius = 1;
+const creatureRadius = 0.5;
 const navGridSize = Math.ceil(terrainSize / navCellSize)
 const navGrid = [];
 
@@ -906,6 +906,7 @@ function followCreaturePath(targetX, targetZ, speed, deltaTime) {
     repathTimer = repathInterval;
     pathTargetX = targetX;
     pathTargetZ = targetZ;
+    drawPathLine();
   }
     // once the waypoints runs out, walk last straight bit to target
     if (creaturePath.length === 0) {
@@ -938,7 +939,7 @@ for (let row = 0; row < navGridSize; row++) {
 
 const blockedDotGeometry = new THREE.BufferGeometry();
 blockedDotGeometry.setAttribute("position", new THREE.Float32BufferAttribute(blockedDotPositions, 3));
-navDebug.add(new THREE.Points(blockedDotGeometry, new THREE.PointsMaterial({color: 0xff0000, size: 0.8})));
+navDebug.add(new THREE.Points(blockedDotGeometry, new THREE.PointsMaterial({color: 0xff0000, size: 0.25})));
 
 // listens for when the g key is pressed to enable debug pathfinding
 document.addEventListener("keydown", function(event) {
@@ -946,6 +947,20 @@ document.addEventListener("keydown", function(event) {
     navDebug.visible = !navDebug.visible;
   }
 });
+
+// draws the line A* is thinking of taking
+const pathLine = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({color: 0xffff00, size: 0.25}));
+navDebug.add(pathLine)
+
+function drawPathLine() {
+  const points = [new THREE.Vector3(creature.position.x, creature.position.y + 0.5, creature.position.z)];
+
+  for (const waypoint of creaturePath) {
+    points.push(new THREE.Vector3(waypoint.x, getTerrainHeight(waypoint.x, waypoint.z) + 0.5, waypoint.z));
+  }
+  pathLine.geometry.dispose(); // gets rid of the old lines after finding a new line
+  pathLine.geometry = new THREE.BufferGeometry().setFromPoints(points);
+}
 
 // Initializes the WebGL Renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true });
