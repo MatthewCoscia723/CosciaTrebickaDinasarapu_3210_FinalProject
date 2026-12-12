@@ -17,10 +17,24 @@
         pointer-events: none;
         z-index: 10;
       }
+
+      #batteryCounter {
+        position: fixed;
+        top: 20px;
+        left: 50%;
+        transform: translateX(-50%); /* Centers the text horizontally */
+        color: white;
+        font-family: Arial, sans-serif;
+        font-size: 24px;
+        text-shadow: 0 0 4px black; /* Keeps the text readable against the bright sky */
+        pointer-events: none;
+        z-index: 10;
+      }
     </style>
 </head>
 <body>
     <div id="crosshair"></div>
+    <div id="batteryCounter"></div>
   <!-- Three.js Dependencies -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/ImprovedNoise.js"></script>
@@ -679,6 +693,20 @@ let batteryAnimationTime = 0;
 // Number of batteries the player has picked up so far
 let batteriesCollected = 0;
 
+// Text at the top of the screen that shows how many batteries have been collected
+const batteryCounter = document.getElementById("batteryCounter");
+
+// Function that updates the battery counter's text, and tells the player to head back once every battery is found
+function updateBatteryCounter() {
+  if (batteriesCollected === batteryCount) {
+    batteryCounter.textContent = "All batteries found! Return to the campsite";
+  } else {
+    batteryCounter.textContent = "Batteries: " + batteriesCollected + " / " + batteryCount;
+  }
+}
+
+updateBatteryCounter(); // Shows the starting count of 0
+
 // Function that spins and bobs every battery and pulses their glow, run once per frame
 function updateBatteries(deltaTime) {
   batteryAnimationTime += deltaTime;
@@ -701,7 +729,7 @@ function updateBatteries(deltaTime) {
       battery.collected = true;
       scene.remove(battery.mesh);
       batteriesCollected++;
-      console.log("Batteries collected: " + batteriesCollected + " / " + batteryCount); // Placeholder until the counter is added later
+      updateBatteryCounter(); // Shows the new count at the top of the screen
     }
   }
 
