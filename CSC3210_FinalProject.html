@@ -670,15 +670,16 @@ function pickWanderTarget() {
 
     const x = THREE.MathUtils.clamp(creature.position.x + offsetX, -terrainLimit, terrainLimit);
     const z = THREE.MathUtils.clamp(creature.position.z + offsetZ, -terrainLimit, terrainLimit);
+    const cell = worldToCell(x, z);
 
-    if (!isInSafeZone(x, z)) {
-      wanderTargetX = x;
-      wanderTargetZ = z;
+    if (navGrid[cell.row][cell.col]) {
+      const center = cellToWorld(cell.col, cell.row);
+      wanderTargetX = center.x;
+      wanderTargetZ = center.z;
       return;
     }
   }
 }
-
 // runs every frame for creature decisions on wandering
 function updateCreature(deltaTime) {
   
@@ -707,10 +708,10 @@ function updateCreature(deltaTime) {
     playCreatureAnimation("attack");
     endGame("caught");
   }
-  // runs toward the player when the creature state is chase
+  // runs toward the player avoiding trees when the creature state is chase
   else if (creatureState === "chase") {
     playCreatureAnimation("run");
-    moveCreatureToward(playerX, playerZ, creatureRunSpeed, deltaTime);
+    followCreaturePath(playerX, playerZ, creatureRunSpeed, deltaTime);
   }
   // wanders in the idle animation for some time
   else if (wanderPauseTimer > 0) {
@@ -725,7 +726,7 @@ function updateCreature(deltaTime) {
   // otherwise it's just always in the walking animation travelling to the new wandering place.
   else {
     playCreatureAnimation("walk");
-    const arrived = moveCreatureToward(wanderTargetX, wanderTargetZ, creatureWalkspeed, deltaTime);
+    const arrived = followCreaturePath(wanderTargetX, wanderTargetZ, creatureWalkspeed, deltaTime);
     if (arrived) {
       wanderPauseTimer = creatureWanderPause;
     }
@@ -785,7 +786,140 @@ for (let row = 0; row < navGridSize; row++) {
   }
 }
 
-// group that holds the marker (G enables the marker)
+// IMPORTANT: A* PATHFINDING
+const maxPathSearch = 3000;
+
+// the 8 squares around a square: 4 straight and 4 diagonal
+const neighborDirections = [{col: 1, row: 0}, {col: -1, row: 0}, {col: 0, row: 1}, {col: 0, row: -1}, {col: 1, row: 1}, {col: 1, row: -1}, {col: -1, row: 1}, {col: -1, row: -1}];
+
+// function that makes a 2d array the size of the grid
+function makeGridArray(value) {
+  const array = [];
+  for (let row = 0; row < navGridSize; row++) {
+    array.push(new Array(navGridSize).fill(value));
+  }
+  return array;
+}
+
+// function using A* to find the shortest weighted path between two positions
+function findPath(startX, startZ, goalX, goalZ) {
+const start = worldToCell(startX, startZ);
+const goal = worldToCell(goalX, goalZ);
+
+const costSoFar = makeGridArray(Infinity); // initial cost from point a to point b
+const cameFrom = makeGridArray(null); // starting position
+const explored = makeGridArray(false); // squares that are finished
+const openList = [start]; // squares found but not explored yet
+costSoFar[start.row][start.col] = 0;
+let exploredCount = 0;
+
+while (openList.length > 0 && exploredCount < maxPathSearch) {
+  // picks the open square with the lowest cost so far plus straight line distance (heuristic)
+  let bestIndex = 0;
+  let bestScore = Infinity;
+  for (let i = 0; i < openList.length; i++) {
+    const cell = openList[i];
+    const score = costSoFar[cell.row][cell.col] + Math.hypot(goal.col - cell.col, goal.row - cell.row);
+    if (score < bestScore) {
+      bestScore = score;
+      bestIndex = i;
+    }
+  }
+  const current = openList.splice(bestIndex, 1)[0];
+
+  // reached goal so the route is complete
+  if (current.col === goal.col && current.row === goal.row) {
+    return buildPath(cameFrom, start, goal);
+  }
+
+  explored[current.row][current.col] = true;
+  exploredCount++;
+
+  // checks whether going through the current square is a cheaper way
+  for (const direction of neighborDirections) {
+    const col = current.col + direction.col;
+    const row = current.row + direction.row;
+    const isDiagonal = direction.col !== 0 && direction.row !== 0;
+    const isGoal = col === goal.col && row === goal.row
+
+    // skips squares off map or already explored
+    if (col < 0 || row < 0 || col >= navGridSize || row >= navGridSize || explored[row][col]) {
+      continue;
+    }
+
+    // skips blocked squares
+    if (!navGrid[row][col] && !isGoal) {
+      continue;
+    }
+
+    // skips diagonal steps that would cut across a corner of a blocked square
+    if (isDiagonal && (!navGrid[current.row][col] || !navGrid[row][current.col])) {
+      continue;
+    }
+
+    // a diagonal step is about sqrt(2) squares long instead of 1
+    const newCost = costSoFar[current.row][current.col] + (isDiagonal ? Math.SQRT2 : 1);
+    if (newCost < costSoFar[row][col]) {
+      // adds the square to the open list the first time its found
+      if (costSoFar[row][col] === Infinity) {
+        openList.push({col: col, row: row});
+      }
+      costSoFar[row][col] = newCost;
+      cameFrom[row][col] = current;
+    }
+  }
+}
+return null;
+}
+
+// function that follows cameFrom backwards and returns the waypoints
+function buildPath(cameFrom, start, goal) {
+  const path = [];
+  let cell = goal;
+
+  // stops at the start square, since the creature is already there
+  while (cell.col !== start.col || cell.row !== start.row) {
+    path.unshift(cellToWorld(cell.col, cell.row));
+    cell = cameFrom[cell.row][cell.col];
+  }
+  return path;
+}
+
+// path configurations
+const repathInterval = 0.5;
+let creaturePath = [];
+let repathTimer = 0;
+// vars. for the current path targets
+let pathTargetX = 0;
+let pathTargetZ = 0;
+
+function followCreaturePath(targetX, targetZ, speed, deltaTime) {
+  repathTimer -= deltaTime;
+
+  if (repathTimer <= 0 || flatDistance(targetX, targetZ, pathTargetX, pathTargetZ) > 2) {
+    creaturePath = findPath(creature.position.x, creature.position.z, targetX, targetZ);
+
+    // heads straight for target if no route
+    if (creaturePath === null) {
+      creaturePath = [];
+    }
+    repathTimer = repathInterval;
+    pathTargetX = targetX;
+    pathTargetZ = targetZ;
+  }
+    // once the waypoints runs out, walk last straight bit to target
+    if (creaturePath.length === 0) {
+      return moveCreatureToward(targetX, targetZ, speed, deltaTime);
+    }
+    
+    // walks to next waypoint and removes from path
+    const reachedWayPoint = moveCreatureToward(creaturePath[0].x, creaturePath[0].z, speed, deltaTime);
+    if (reachedWayPoint) {
+      creaturePath.shift();
+    }
+    return false;
+  } 
+
 // IMPORTANT: USED FOR OUR DEBUGGING; (could possibly show during presentation(?))
 const navDebug = new THREE.Group();
 navDebug.visible = false;
@@ -823,7 +957,11 @@ document.body.appendChild(renderer.domElement);
 
 // Click the game canvas to capture the mouse.
 renderer.domElement.addEventListener("click", function() {
-  renderer.domElement.requestPointerLock();
+  const lockRequest = renderer.domElement.requestPointerLock();
+
+  if (lockRequest) {
+    lockRequest.catch(function() {});
+  }
 });
 
 // Listener that updates the camera orientation based on mouse movement when the pointer is locked
