@@ -254,7 +254,7 @@ function getTerrainHeight(x, z) {
   return lerp(back, front, fracZ);
 }
 
-// Array that stores every tree as {mesh, x, z, radius}
+// Array that stores every tree and solid campsite piece as {mesh, x, z, radius}
 const treeList = [];
 
 // Clock that measures the time between frames
@@ -743,6 +743,24 @@ generator.add(generatorPanel);
 const generatorLight = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshStandardMaterial({color: 0x440000}));
 generatorLight.position.set(0.18, 0.58, 0.5);
 generator.add(generatorLight);
+
+// Function that adds collision circles along a campsite piece's own length, so the player bumps into its actual shape
+function addCollisionCircles(piece, offsets, radius) {
+  for (const offset of offsets) {
+    const point = piece.localToWorld(new THREE.Vector3(0, offset, 0)); // Converts a spot along the piece's length into a world position
+    treeList.push({mesh: piece, x: point.x, z: point.z, radius: radius});
+  }
+}
+
+// Calculates every campsite piece's final world position, which localToWorld needs before the first frame is drawn
+campsite.updateMatrixWorld(true);
+
+// Adds the solid campsite pieces to the tree list, so the player bunmps into them the same way as trees
+addCollisionCircles(campsite, [0], 1.4); // Fire pit, which sits at the campsite's center
+addCollisionCircles(benchLog, [-0.75, 0, 0.75], 0.5);
+addCollisionCircles(knockedLog, [-0.75, 0, 0.75], 0.5);
+addCollisionCircles(tentBody, [-1, 0, 1], 1);
+addCollisionCircles(generatorBody, [0], 0.9);
 
 // Shiny metal material for the battery's body, with a glossy clear coat on top like car paint
 const batteryBodyMaterial = new THREE.MeshPhysicalMaterial({
