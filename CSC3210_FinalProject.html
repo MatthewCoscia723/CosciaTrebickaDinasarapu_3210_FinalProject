@@ -156,6 +156,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/ImprovedNoise.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
 
     <script type="module">
 
@@ -658,8 +659,65 @@ function createTree(instructions, branchLength, branchAngle) {
       }
     }
   }
-  return tree; // return the completed tree
-}
+
+  // Group tree geometries by material to reduce draw calls
+  const geometryGroups = new Map();
+
+  for (const child of tree.children) {
+    if (!child.isMesh) {
+      continue;
+    }
+
+    // Apply the mesh's position, rotation and scale
+    child.updateMatrix();
+
+    const geometry = child.geometry.clone();
+    geometry.applyMatrix4(child.matrix);
+
+    // Create a group for each unique material
+    if (!geometryGroups.has(child.material)) {
+      geometryGroups.set(child.material, {
+        geometries: [],
+        meshes: []
+      });
+    }
+
+    const group = geometryGroups.get(child.material);
+    group.geometries.push(geometry);
+    group.meshes.push(child);
+    }
+
+    // Merge geometries that share the same material
+    for (const [material, group] of geometryGroups) {
+      const mergedGeometry = THREE.BufferGeometryUtils.mergeBufferGeometries(group.geometries);
+
+      // Replace original meshes only if merging succeeds
+      if (mergedGeometry) {
+        const mergedMesh = new THREE.Mesh(mergedGeometry, material);
+
+        mergedMesh.castShadow = true;
+
+        // Preserve the branch indentification property
+        if (group.meshes[0].userData.isBranch) {
+          mergedMesh.userData.isBranch = true;
+        }
+
+        // Remove the original individual meshes
+        for (const mesh of group.meshes) {
+          tree.remove(mesh);
+        }
+
+        tree.add(mergedMesh);
+      }
+
+      // Dispose of temporary cloned geometries
+      for (const geometry of group.geometries) {
+        geometry.dispose();
+      }
+    }
+
+    return tree; // return the completed tree
+  }
 
 // Function that stacks several layers of Perlin noise to create fractal terrain
 function fractalNoise(x , z) {
