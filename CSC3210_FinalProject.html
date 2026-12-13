@@ -259,6 +259,15 @@ const creatureScale = 2.4;
 // IMPORTANT: Seconds the creature takes to blend from one animation into the next, where 0 switches instantly
 const creatureBlendTime = 0.3;
 
+// seconds the camera spends turning towards the creature
+const loseScreenDelay = 2.5;
+
+// camera turn speed when losing
+const caughtTurnSpeed = 2;
+
+// height on the creature the camera turns to look at
+const caughtLookHeight = 4;
+
 // IMPORTANT: Number of batteries the player has to collect
 const batteryCount = 6;
 
@@ -438,6 +447,9 @@ let gameStarted = false;
 
 // Whether the game has ended, so it can only end once
 let gameOver = false;
+
+// flag for determining if the player was caught
+let playerCaught = false;
 
 // Animation player for the creature, which stays null until its model finishes loading
 let creatureMixer = null;
@@ -677,8 +689,12 @@ function endGame(result) {
   if (result === "win") {
     document.getElementById("winScreen").style.display = "flex";
   } else if (result === "caught") {
-    document.getElementById("loseScreen").style.display = "flex";
-  }
+    playerCaught = true;
+    
+    setTimeout(function() {
+      document.getElementById("loseScreen").style.display = "flex";
+  }, loseScreenDelay * 1000);
+}
 }
 
 // Function that smoothly switches the creature to another animation, where name is "idle", "walk", "run", "attack", or "death"
@@ -2033,6 +2049,22 @@ function animate() {
       getTerrainHeight(camera.position.x, camera.position.z) + playerEyeHeight;
   }
 
+  if (playerCaught) {
+    const dx = creature.position.x - camera.position.x;
+    const dz = creature.position.z - camera.position.z;
+    const dy = creature.position.y + caughtLookHeight - camera.position.y;
+
+    const targetYaw = Math.atan2(-dx, -dz);
+    const targetPitch = Math.atan2(dy, Math.sqrt(dx * dx + dz * dz));
+    const yawDifference = Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw));
+    const turnAmount = Math.min(caughtTurnSpeed * deltaTime, 1);
+
+    yaw += yawDifference * turnAmount;
+    pitch += (targetPitch - pitch) * turnAmount;
+    camera.rotation.x = pitch;
+    camera.rotation.y = yaw;
+  }
+  
   // Position the flashlight at the camera's location and orient it in the direction the camera is facing
   flashLight.position.set(
     camera.position.x,
