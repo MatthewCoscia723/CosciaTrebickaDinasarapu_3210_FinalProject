@@ -138,12 +138,26 @@
         height: 100%;
         background-color: white;
       }
+
+      #fireTimer {
+        position: fixed;
+        top: 55px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: #ffb066;
+        font-family: Arial, sans-serif;
+        font-size: 20px;
+        text-shadow: 0 0 4px black;
+        pointer-events: none;
+        z-index: 10;
+      }
     </style>
 </head>
 <body>
     <div id="titleScreen">
       <h1>Forest Horror</h1>
-      <p>Collect all six batteries and return safely to the campsite.</p>
+      <p>Collect all six batteries to power the generator at the campsite and survive the night.</p>
+      <p>The campsite keeps any creatures away, but only for so long until it burns out</p>
       <div id="gameControls">
         <h2>Game Controls</h2>
         <p><strong>WASD:</strong> Move around</p>
@@ -161,7 +175,7 @@
     <div id="winScreen" style="display: none;">
       <h1>You Win!</h1>
       <p>You survived the forest.</p>
-      <p>You collected all batteries and returned safely to the campsite.</p>
+      <p>You collected all batteries and safely powered the generator!</p>
       <button id="playAgainButton">Play Again</button>
     </div>
     <div id="loseScreen" style="display: none;">
@@ -172,6 +186,7 @@
     </div>
     <div id="crosshair"></div>
     <div id="batteryCounter"></div>
+    <div id="fireTimer"></div>
     <div id="staminaBar"><div id="staminaFill"></div></div>
   <!-- Three.js Dependencies -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -337,6 +352,9 @@ const fireDamping = 1.5;
 // IMPORTANT: Strength of the wind gusting across the campfire
 const fireWindStrength = 0.4;
 
+// IMPORTANT: Seconds the campfire burns before going out
+const fireDuration = 180;
+
 // IMPORTANT: Radius of the completely flat ground at the campsite, a bit bigger than the safezone
 const campsiteFlatRadius = 14;
 
@@ -388,6 +406,9 @@ const batteryBobHeight = 0.15;
 
 // IMPORTANT: How close the player has to get to a battery to pick it up
 const batteryPickupRadius = 1.5;
+
+// IMPORTANT: How close the player has to get to the generator to power it with batteries
+const generatorPowerRadius = 2.5;
 
 // Loader that turns image files into textures
 const textureLoader = new THREE.TextureLoader();
@@ -1327,13 +1348,37 @@ for (let i = 0; i < smokeParticleCount; i++) {
 // Seconds the fire has been burning, used to drive the flicker
 let fireTime = 0;
 
+let fireTimeLeft = fireDuration;
+const fireTimer = document.getElementById("fireTimer");
+
 // Function that animates the campfire, run once per frame
 function updateCampfire(deltaTime) {
   fireTime += deltaTime;
 
+  if (gameStarted && !gameOver && fireTimeLeft > 0) {
+    fireTimeLeft = Math.max(fireTimeLeft - deltaTime, 0);
+
+    // lets the creature into the safe zone the moment the fire goes out
+    if (fireTimeLeft === 0) {
+      openCampsite();
+    }
+  }
+
+  if (fireTimeLeft > 0) {
+    const secondsLeft = Math.ceil(fireTimeLeft);
+    const minutes = Math.floor(secondsLeft / 60);
+    const seconds = secondsLeft % 60;
+    fireTimer.textContent = "Campfire: " + minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+  } else {
+    fireTimer.textContent = "The campfire has gone out!";
+    fireTimer.style.color = "#e05252";
+  }
+  
+  const fireStrength = fireTimeLeft / fireDuration;
+  
   // Calculates an uneven flicker by mixing two waves at different speeds with a little randomness
   const flicker = Math.sin(fireTime * 9) * 0.5 + Math.sin(fireTime * 23) * 0.3 + Math.random() * 0.2;
-  fireLight.intensity = fireLightIntensity * (1 + flicker * 0.15);
+  fireLight.intensity = fireLightIntensity * (1 + flicker * 0.15) * fireStrength;
 
   // Calculates this frame's wind, which gusts back and forth over time and pushes every particle sideways
   const windX = fireWindStrength * Math.sin(fireTime * 0.8);
@@ -1365,7 +1410,7 @@ function updateCampfire(deltaTime) {
       sprite.material.opacity = Math.sin(life * Math.PI) * 0.35;
     } else {
       // Shrinks the flame as it rises, and turns it from yellow to deep red
-      const size = 0.6 * (1 - life);
+      const size = 0.6 * (1 - life) * fireStrength;
       sprite.scale.set(size, size, 1);
       sprite.material.color.setRGB(1, 0.7 * (1 - life) + 0.1, 0.1);
       sprite.material.opacity = 1 - life;
@@ -1469,7 +1514,7 @@ const batteryCounter = document.getElementById("batteryCounter");
 // Function that updates the battery counter's text, and tells the player to head back once every battery is found
 function updateBatteryCounter() {
   if (batteriesCollected === batteryCount) {
-    batteryCounter.textContent = "All batteries found! Return to the campsite";
+    batteryCounter.textContent = "All batteries found! Power the generator at the campsite.";
   } else {
     batteryCounter.textContent = "Batteries: " + batteriesCollected + " / " + batteryCount;
   }
@@ -1514,7 +1559,10 @@ function updateBatteries(deltaTime) {
 
 // Function that ends the game with a win once the player is back at the campsite with every battery
 function checkForWin() {
-  if (batteriesCollected === batteryCount && isInSafeZone(camera.position.x, camera.position.z)) {
+  const generatorX = campsiteX + generator.position.x;
+  const generatorZ = campsiteZ + generator.position.z;
+  
+  if (batteriesCollected === batteryCount && flatDistance(camera.position.x, camera.position.z, generatorX, generatorZ) < generatorPowerRadius) {
     endGame("win");
   }
 }
@@ -1604,7 +1652,7 @@ function flatDistance(x1, z1, x2, z2) {
 
 // helper method for determining if a point is inside the safe zone
 function isInSafeZone(x, z) {
-  return flatDistance(x, z, campsiteX, campsiteZ) < safeZoneRadius;
+  return fireTimeLeft > 0 && flatDistance(x, z, campsiteX, campsiteZ) < safeZoneRadius;
 }
 
 // moves a creature one step, turns it towards that point, and returns true when it reaches the point
@@ -1729,7 +1777,7 @@ function cellToWorld(col, row) {
 
 // function that checks whether the creature can go to a point without touching a tree or going into the safe zone
 function isSpotClear(x, z) {
-  if (flatDistance(x, z, campsiteX, campsiteZ) < safeZoneRadius + creatureRadius) {
+  if (fireTimeLeft > 0 && flatDistance(x, z, campsiteX, campsiteZ) < safeZoneRadius + creatureRadius) {
     return false;
   }
 
@@ -1897,20 +1945,38 @@ const navDebug = new THREE.Group();
 navDebug.visible = false;
 scene.add(navDebug);
 
-// red dots on every blocked grid square
-const blockedDotPositions = [];
-for (let row = 0; row < navGridSize; row++) {
-  for (let col = 0; col < navGridSize; col++) {
-    if (!navGrid[row][col]) {
-      const center = cellToWorld(col, row);
-      blockedDotPositions.push(center.x, getTerrainHeight(center.x, center.z) + 0.3, center.z);
+// red dots on every blocked square grid
+const blockedDots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({color: 0xff0000, size: 0.25}));
+navDebug.add(blockedDots);
+
+function drawBlockedDots() {
+  const blockedDotPositions = [];
+  for (let row = 0; row < navGridSize; row++) {
+    for (let col = 0; col < navGridSize; col++) {
+      if (!navGrid[row][col]) {
+        const center = cellToWorld(col, row);
+        blockedDotPositions.push(center.x, getTerrainHeight(center.x, center.z) + 0.3, center.z);
+      }
     }
   }
+  blockedDots.geometry.dispose();
+  blockedDots.geometry = new THREE.BufferGeometry();
+  blockedDots.geometry.setAttribute("position", new THREE.Float32BufferAttribute(blockedDotPositions, 3));
 }
+drawBlockedDots();
 
-const blockedDotGeometry = new THREE.BufferGeometry();
-blockedDotGeometry.setAttribute("position", new THREE.Float32BufferAttribute(blockedDotPositions, 3));
-navDebug.add(new THREE.Points(blockedDotGeometry, new THREE.PointsMaterial({color: 0xff0000, size: 0.25})));
+function openCampsite() {
+  const firstCell = worldToCell(campsiteX - safeZoneRadius - 1, campsiteZ - safeZoneRadius - 1);
+  const lastCell = worldToCell(campsiteX + safeZoneRadius + 1, campsiteZ + safeZoneRadius + 1);
+
+  for (let row = firstCell.row; row <= lastCell.row; row++) {
+    for (let col = firstCell.col; col <= lastCell.col; col++) {
+      const center = cellToWorld(col, row);
+      navGrid[row][col] = isSpotClear(center.x, center.z);
+    }
+  }
+  drawBlockedDots();
+}
 
 // listens for when the g key is pressed to enable debug pathfinding
 document.addEventListener("keydown", function(event) {
@@ -2370,7 +2436,7 @@ function animate() {
     }
 
     // Update campfire audio
-    if (gameStarted && !gameOver && campfireSound.buffer) {
+    if (gameStarted && !gameOver && campfireSound.buffer && fireTimeLeft > 0) {
       if (!campfireSound.isPlaying) {
         campfireSound.play();
       }
