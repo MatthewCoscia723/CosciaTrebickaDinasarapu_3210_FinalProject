@@ -781,6 +781,56 @@ for (let i = 0; i < 150; i++) {
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
 }
 
+// number of small stepping stones throughout the map
+const smallStoneCount = 250;
+const bigRockCount = 25;
+
+const rockGeometry = new THREE.DodecahedronGeometry(1);
+const rockMaterial = new THREE.MeshStandardMaterial({map: rockTexture, flatShading: true});
+
+for (let i = 0; i < smallStoneCount; i++) {
+  const spot = getRandomTreePosition();
+  const size = 0.2 + Math.random() * 0.3;
+
+  const stone = new THREE.Mesh(rockGeometry, rockMaterial);
+  stone.scale.set(size, size * 0.4, size);
+  stone.rotation.y = Math.random() * Math.PI * 2;
+  stone.position.set(spot.x, getTerrainHeight(spot.x, spot.z), spot.z);
+  stone.receiveShadow = true;
+  scene.add(stone);
+}
+
+function getRandomRockPosition(size) {
+  while (true) {
+    const spot = getRandomTreePosition();
+    let spotIsClear = true;
+
+    for (const tree of treeList) {
+      if (flatDistance(spot.x, spot.z, tree.x, tree.z) < tree.radius + size + 1) {
+        spotIsClear = false;
+      }
+    }
+
+    if (spotIsClear) {
+      return spot;
+    }
+  }
+}
+
+for (let i = 0; i < bigRockCount; i++) {
+  const size = 1.5 + Math.random() * 0.7;
+  const spot = getRandomRockPosition(size);
+
+  const rock = new THREE.Mesh(rockGeometry, rockMaterial);
+  rock.scale.set(size, size * 0.8, size);
+  rock.rotation.y = Math.random() * Math.PI * 2
+  rock.position.set(spot.x, getTerrainHeight(spot.x, spot.z) + size * 0.3, spot.z);
+  rock.castShadow = true;
+  rock.receiveShadow = true;
+  scene.add(rock);
+  treeList.push({mesh: rock, x: spot.x, z: spot.z, radius: size});
+}
+
 // Group that holds every piece of the abandoned campsite, sitting flat on the ground at the campsite's center
 const campsite = new THREE.Group();
 campsite.position.set(campsiteX, getTerrainHeight(campsiteX, campsiteZ), campsiteZ);
