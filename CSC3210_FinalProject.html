@@ -116,6 +116,25 @@
         pointer-events: none;
         z-index: 10;
       }
+
+      #staminaBar {
+        position: fixed;
+        bottom: 30px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 200px;
+        height: 10px;
+        border: 2px solid white;
+        background-color: rgba(0, 0, 0, 0.4);
+        pointer-events: none;
+        z-index: 10;
+      }
+
+      #staminaFill {
+        width: 100%;
+        height: 100%;
+        background-color: white;
+      }
     </style>
 </head>
 <body>
@@ -125,6 +144,7 @@
       <div id="gameControls">
         <h2>Game Controls</h2>
         <p><strong>WASD:</strong> Move around</p>
+        <p><strong>Shift:</strong> Sprint (uses stamina)</p>
         <p><strong>Mouse:</strong> Look around</p>
         <p><strong>F:</strong> Toggle flashlight</p>
         <p><strong>Esc:</strong> Release mouse capture</p>
@@ -147,6 +167,7 @@
     </div>
     <div id="crosshair"></div>
     <div id="batteryCounter"></div>
+    <div id="staminaBar"><div id="staminaFill"></div></div>
   <!-- Three.js Dependencies -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/ImprovedNoise.js"></script>
@@ -707,7 +728,34 @@ let moveRight = false;
 const mouseSensitivity = 0.002;
 
 // Player movement speed
-const movementSpeed = 10;
+const walkSpeed = 7;
+
+// stamina configurations
+const sprintSpeed = 12;
+const maxStamina = 4;
+const staminaRegenRate = 0.25;
+const staminaRecoverAmount = 0.3;
+const staminaFill = document.getElementById("staminaFill");
+let stamina = maxStamina;
+let sprintHeld = false;
+let outOfBreath = false;
+
+function updateStamina(isSprinting, deltaTime) {
+  if (isSprinting) {
+    stamina = Math.max(stamina - deltaTime, 0);
+  } else {
+    stamina = Math.min(stamina + staminaRegenRate * deltaTime, maxStamina);
+  }
+
+  if (stamina === 0) {
+    outOfBreath = true;
+  } else if (outOfBreath && stamina >= maxStamina * staminaRecoverAmount) {
+    outOfBreath = false;
+  }
+
+  staminaFill.style.width = (stamina / maxStamina) * 100 + "%";
+  staminaFill.style.backgroundColor = outOfBreath ? "#e05252" : "white";
+}
 
 // Player collision radius
 const playerRadius = 0.5;
@@ -1715,6 +1763,9 @@ document.addEventListener("keydown", function(event) {
   if (event.code === "KeyD") {
     moveRight = true;
   }
+  if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
+    sprintHeld = true;
+  }
 
   // Toggles the flashlight on and off when the 'F' key is pressed (prevents from repeatedly triggering while holding the key down)
   // Only works when the pointer is locked to the game canvas
@@ -1737,6 +1788,9 @@ document.addEventListener("keyup", function(event) {
   if (event.code === "KeyD") {
     moveRight = false;
   }
+  if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
+    sprintHeld = false;
+  }
 });
 
 // Listener that resets player movement when the window loses focus
@@ -1745,6 +1799,7 @@ window.addEventListener("blur", function() {
   moveBackward = false;
   moveLeft = false;
   moveRight = false;
+  sprintHeld = false;
 });
 
 // Listener that resets player movement when the pointer lock is lost
@@ -1754,6 +1809,7 @@ document.addEventListener("pointerlockchange", function() {
     moveBackward = false;
     moveLeft = false;
     moveRight = false;
+    sprintHeld = false;
   }
 });
 
@@ -1867,7 +1923,10 @@ function animate() {
   scene.fog.color.copy(scene.background);
 
   // Calculates the distance the player moves this frame
-  const movementAmount = movementSpeed * deltaTime;
+  const isMoving = moveForward || moveBackward || moveLeft || moveRight;
+  const isSprinting = sprintHeld && isMoving && !outOfBreath;
+  updateStamina(isSprinting, deltaTime);
+  const movementAmount = (isSprinting ? sprintSpeed : walkSpeed) * deltaTime;
 
   // Calculate the forward vector based on the player's yaw angle
   const forwardX = -Math.sin(yaw);
