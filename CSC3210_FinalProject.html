@@ -1283,13 +1283,16 @@ gltfLoader.load("assets/creature.glb", function(gltf) {
 });
 
 // creature pathing variables
+const creatureWalkspeed = 5;
+const creatureRunSpeed = 6;
+const creatureMaxRunSpeed = 15;
+const creatureChaseAcceleration = 0.5;
+const creatureWanderPause = 2;
 const creatureDetectRange = 25;
 const creatureLoseRange = 25;
-const creatureWalkspeed = 5;
-const creatureRunSpeed = 7;
-const creatureWanderPause = 2;
 const creatureFacingOffset = 0;
 const creatureCatchDistance = 2;
+let creatureChaseSpeed = creatureRunSpeed;
 let creatureState = "wander";
 
 // variables for where the creature should go next
@@ -1368,6 +1371,7 @@ function updateCreature(deltaTime) {
   // starts chasing when the player comes close when they are wandering, unless they are in the safe zone
   if (creatureState === "wander" && playerDistance < creatureDetectRange && !playerIsSafe) {
     creatureState = "chase";
+    creatureChaseSpeed = creatureRunSpeed;
   }
   // gives up when the creature is chasing and the player gets too far away
   else if (creatureState === "chase" && (playerDistance > creatureLoseRange || playerIsSafe)) {
@@ -1383,7 +1387,8 @@ function updateCreature(deltaTime) {
   // runs toward the player avoiding trees when the creature state is chase
   else if (creatureState === "chase") {
     playCreatureAnimation("run");
-    followCreaturePath(playerX, playerZ, creatureRunSpeed, deltaTime);
+    creatureChaseSpeed = Math.min(creatureChaseSpeed + creatureChaseAcceleration * deltaTime, creatureMaxRunSpeed);
+    followCreaturePath(playerX, playerZ, creatureChaseSpeed, deltaTime);
   }
   // wanders in the idle animation for some time
   else if (wanderPauseTimer > 0) {
