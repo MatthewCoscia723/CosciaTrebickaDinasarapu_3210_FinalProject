@@ -1284,10 +1284,9 @@ gltfLoader.load("assets/creature.glb", function(gltf) {
 
 // creature pathing variables
 const creatureDetectRange = 25;
-const creatureLoseRange = 50;
-const creatureWalkspeed = 3;
-const creatureRunSpeed = 6;
-const creatureWanderRange = 50;
+const creatureLoseRange = 25;
+const creatureWalkspeed = 5;
+const creatureRunSpeed = 7;
 const creatureWanderPause = 2;
 const creatureFacingOffset = 0;
 const creatureCatchDistance = 2;
@@ -1339,11 +1338,8 @@ function moveCreatureToward(targetX, targetZ, speed, deltaTime) {
 // picks a random wander
 function pickWanderTarget() {
   for (let attempt = 0; attempt < 20; attempt++) {
-    const offsetX = (Math.random() * 2 - 1) * creatureWanderRange;
-    const offsetZ = (Math.random() * 2 - 1) * creatureWanderRange;
-
-    const x = THREE.MathUtils.clamp(creature.position.x + offsetX, -terrainLimit, terrainLimit);
-    const z = THREE.MathUtils.clamp(creature.position.z + offsetZ, -terrainLimit, terrainLimit);
+    const x = (Math.random() * 2 - 1) * terrainLimit;
+    const z = (Math.random() * 2 - 1) * terrainLimit;
     const cell = worldToCell(x, z);
 
     if (navGrid[cell.row][cell.col]) {
@@ -1463,7 +1459,7 @@ for (let row = 0; row < navGridSize; row++) {
 }
 
 // IMPORTANT: A* PATHFINDING
-const maxPathSearch = 3000;
+const maxPathSearch = 6000;
 
 // the 8 squares around a square: 4 straight and 4 diagonal
 const neighborDirections = [{col: 1, row: 0}, {col: -1, row: 0}, {col: 0, row: 1}, {col: 0, row: -1}, {col: 1, row: 1}, {col: 1, row: -1}, {col: -1, row: 1}, {col: -1, row: -1}];
@@ -1495,7 +1491,9 @@ while (openList.length > 0 && exploredCount < maxPathSearch) {
   let bestScore = Infinity;
   for (let i = 0; i < openList.length; i++) {
     const cell = openList[i];
-    const score = costSoFar[cell.row][cell.col] + Math.hypot(goal.col - cell.col, goal.row - cell.row);
+    const colsLeft = Math.abs(goal.col - cell.col);
+    const rowsLeft = Math.abs(goal.row - cell.row);
+    const score = costSoFar[cell.row][cell.col] + Math.max(colsLeft, rowsLeft) + (Math.SQRT2 - 1) * Math.min(colsLeft, rowsLeft);
     if (score < bestScore) {
       bestScore = score;
       bestIndex = i;
@@ -1562,24 +1560,20 @@ function buildPath(cameFrom, start, goal) {
 }
 
 // path configurations
-const repathInterval = 0.5;
 let creaturePath = [];
-let repathTimer = 0;
 // vars. for the current path targets
 let pathTargetX = 0;
 let pathTargetZ = 0;
 
 function followCreaturePath(targetX, targetZ, speed, deltaTime) {
-  repathTimer -= deltaTime;
 
-  if (repathTimer <= 0 || flatDistance(targetX, targetZ, pathTargetX, pathTargetZ) > 2) {
+  if (flatDistance(targetX, targetZ, pathTargetX, pathTargetZ) > 2) {
     creaturePath = findPath(creature.position.x, creature.position.z, targetX, targetZ);
 
     // heads straight for target if no route
     if (creaturePath === null) {
       creaturePath = [];
     }
-    repathTimer = repathInterval;
     pathTargetX = targetX;
     pathTargetZ = targetZ;
     drawPathLine();
