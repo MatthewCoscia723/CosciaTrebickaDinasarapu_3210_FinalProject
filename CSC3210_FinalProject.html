@@ -116,6 +116,25 @@
         pointer-events: none;
         z-index: 10;
       }
+
+      #staminaBar {
+        position: fixed;
+        bottom: 30px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 200px;
+        height: 10px;
+        border: 2px solid white;
+        background-color: rgba(0, 0, 0, 0.4);
+        pointer-events: none;
+        z-index: 10;
+      }
+
+      #staminaFill {
+        width: 100%;
+        height: 100%;
+        background-color: white;
+      }
     </style>
 </head>
 <body>
@@ -125,6 +144,7 @@
       <div id="gameControls">
         <h2>Game Controls</h2>
         <p><strong>WASD:</strong> Move around</p>
+        <p><strong>Shift:</strong> Sprint (uses stamina)</p>
         <p><strong>Mouse:</strong> Look around</p>
         <p><strong>F:</strong> Toggle flashlight</p>
         <p><strong>Esc:</strong> Release mouse capture</p>
@@ -147,6 +167,7 @@
     </div>
     <div id="crosshair"></div>
     <div id="batteryCounter"></div>
+    <div id="staminaBar"><div id="staminaFill"></div></div>
   <!-- Three.js Dependencies -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/ImprovedNoise.js"></script>
@@ -237,6 +258,15 @@ const creatureScale = 2.4;
 
 // IMPORTANT: Seconds the creature takes to blend from one animation into the next, where 0 switches instantly
 const creatureBlendTime = 0.3;
+
+// seconds the camera spends turning towards the creature
+const loseScreenDelay = 2.5;
+
+// camera turn speed when losing
+const caughtTurnSpeed = 2;
+
+// height on the creature the camera turns to look at
+const caughtLookHeight = 4;
 
 // IMPORTANT: Number of batteries the player has to collect
 const batteryCount = 6;
@@ -417,6 +447,9 @@ let gameStarted = false;
 
 // Whether the game has ended, so it can only end once
 let gameOver = false;
+
+// flag for determining if the player was caught
+let playerCaught = false;
 
 // Animation player for the creature, which stays null until its model finishes loading
 let creatureMixer = null;
@@ -656,8 +689,12 @@ function endGame(result) {
   if (result === "win") {
     document.getElementById("winScreen").style.display = "flex";
   } else if (result === "caught") {
-    document.getElementById("loseScreen").style.display = "flex";
-  }
+    playerCaught = true;
+    
+    setTimeout(function() {
+      document.getElementById("loseScreen").style.display = "flex";
+  }, loseScreenDelay * 1000);
+}
 }
 
 // Function that smoothly switches the creature to another animation, where name is "idle", "walk", "run", "attack", or "death"
@@ -707,7 +744,35 @@ let moveRight = false;
 const mouseSensitivity = 0.002;
 
 // Player movement speed
-const movementSpeed = 10;
+const walkSpeed = 6;
+
+// stamina configurations
+const sprintSpeed = 10;
+const maxStamina = 4;
+const staminaRegenRate = 0.25;
+const staminaRecoverAmount = 0.3;
+const staminaFill = document.getElementById("staminaFill");
+let stamina = maxStamina;
+let sprintHeld = false;
+let outOfBreath = false;
+
+// replenishes or deplenishes stamina based on if you are sprinting or not
+function updateStamina(isSprinting, deltaTime) {
+  if (isSprinting) {
+    stamina = Math.max(stamina - deltaTime, 0);
+  } else {
+    stamina = Math.min(stamina + staminaRegenRate * deltaTime, maxStamina);
+  }
+
+  if (stamina === 0) {
+    outOfBreath = true;
+  } else if (outOfBreath && stamina >= maxStamina * staminaRecoverAmount) {
+    outOfBreath = false;
+  }
+
+  staminaFill.style.width = (stamina / maxStamina) * 100 + "%";
+  staminaFill.style.backgroundColor = outOfBreath ? "#e05252" : "white";
+}
 
 // Player collision radius
 const playerRadius = 0.5;
@@ -779,6 +844,60 @@ for (let i = 0; i < 150; i++) {
   tree.position.set(x, getTerrainHeight(x, z), z);
   scene.add(tree);
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
+}
+
+// number of small stepping stones throughout the map
+const smallStoneCount = 250;
+const bigRockCount = 25;
+
+// rock properties
+const rockGeometry = new THREE.DodecahedronGeometry(1);
+const rockMaterial = new THREE.MeshStandardMaterial({map: rockTexture, flatShading: true});
+
+// set a rock for each stone
+for (let i = 0; i < smallStoneCount; i++) {
+  const spot = getRandomTreePosition();
+  const size = 0.2 + Math.random() * 0.3;
+
+  const stone = new THREE.Mesh(rockGeometry, rockMaterial);
+  stone.scale.set(size, size * 0.4, size);
+  stone.rotation.y = Math.random() * Math.PI * 2;
+  stone.position.set(spot.x, getTerrainHeight(spot.x, spot.z), spot.z);
+  stone.receiveShadow = true;
+  scene.add(stone);
+}
+
+// keep testing rock positions until valid
+function getRandomRockPosition(size) {
+  while (true) {
+    const spot = getRandomTreePosition();
+    let spotIsClear = true;
+
+    for (const tree of treeList) {
+      if (flatDistance(spot.x, spot.z, tree.x, tree.z) < tree.radius + size + 1) {
+        spotIsClear = false;
+      }
+    }
+
+    if (spotIsClear) {
+      return spot;
+    }
+  }
+}
+
+// set the big rocks
+for (let i = 0; i < bigRockCount; i++) {
+  const size = 1.5 + Math.random() * 0.7;
+  const spot = getRandomRockPosition(size);
+
+  const rock = new THREE.Mesh(rockGeometry, rockMaterial);
+  rock.scale.set(size, size * 0.8, size);
+  rock.rotation.y = Math.random() * Math.PI * 2
+  rock.position.set(spot.x, getTerrainHeight(spot.x, spot.z) + size * 0.3, spot.z);
+  rock.castShadow = true;
+  rock.receiveShadow = true;
+  scene.add(rock);
+  treeList.push({mesh: rock, x: spot.x, z: spot.z, radius: size});
 }
 
 // Group that holds every piece of the abandoned campsite, sitting flat on the ground at the campsite's center
@@ -1233,14 +1352,16 @@ gltfLoader.load("assets/creature.glb", function(gltf) {
 });
 
 // creature pathing variables
-const creatureDetectRange = 25;
-const creatureLoseRange = 50;
-const creatureWalkspeed = 3;
+const creatureWalkspeed = 5;
 const creatureRunSpeed = 6;
-const creatureWanderRange = 50;
+const creatureMaxRunSpeed = 12;
+const creatureChaseAcceleration = 0.25;
 const creatureWanderPause = 2;
+const creatureDetectRange = 30;
+const creatureLoseRange = 35;
 const creatureFacingOffset = 0;
 const creatureCatchDistance = 2;
+let creatureChaseSpeed = creatureRunSpeed;
 let creatureState = "wander";
 
 // variables for where the creature should go next
@@ -1289,11 +1410,8 @@ function moveCreatureToward(targetX, targetZ, speed, deltaTime) {
 // picks a random wander
 function pickWanderTarget() {
   for (let attempt = 0; attempt < 20; attempt++) {
-    const offsetX = (Math.random() * 2 - 1) * creatureWanderRange;
-    const offsetZ = (Math.random() * 2 - 1) * creatureWanderRange;
-
-    const x = THREE.MathUtils.clamp(creature.position.x + offsetX, -terrainLimit, terrainLimit);
-    const z = THREE.MathUtils.clamp(creature.position.z + offsetZ, -terrainLimit, terrainLimit);
+    const x = (Math.random() * 2 - 1) * terrainLimit;
+    const z = (Math.random() * 2 - 1) * terrainLimit;
     const cell = worldToCell(x, z);
 
     if (navGrid[cell.row][cell.col]) {
@@ -1322,6 +1440,7 @@ function updateCreature(deltaTime) {
   // starts chasing when the player comes close when they are wandering, unless they are in the safe zone
   if (creatureState === "wander" && playerDistance < creatureDetectRange && !playerIsSafe) {
     creatureState = "chase";
+    creatureChaseSpeed = creatureRunSpeed;
   }
   // gives up when the creature is chasing and the player gets too far away
   else if (creatureState === "chase" && (playerDistance > creatureLoseRange || playerIsSafe)) {
@@ -1337,7 +1456,8 @@ function updateCreature(deltaTime) {
   // runs toward the player avoiding trees when the creature state is chase
   else if (creatureState === "chase") {
     playCreatureAnimation("run");
-    followCreaturePath(playerX, playerZ, creatureRunSpeed, deltaTime);
+    creatureChaseSpeed = Math.min(creatureChaseSpeed + creatureChaseAcceleration * deltaTime, creatureMaxRunSpeed);
+    followCreaturePath(playerX, playerZ, creatureChaseSpeed, deltaTime);
   }
   // wanders in the idle animation for some time
   else if (wanderPauseTimer > 0) {
@@ -1413,7 +1533,7 @@ for (let row = 0; row < navGridSize; row++) {
 }
 
 // IMPORTANT: A* PATHFINDING
-const maxPathSearch = 3000;
+const maxPathSearch = 6000;
 
 // the 8 squares around a square: 4 straight and 4 diagonal
 const neighborDirections = [{col: 1, row: 0}, {col: -1, row: 0}, {col: 0, row: 1}, {col: 0, row: -1}, {col: 1, row: 1}, {col: 1, row: -1}, {col: -1, row: 1}, {col: -1, row: -1}];
@@ -1445,7 +1565,9 @@ while (openList.length > 0 && exploredCount < maxPathSearch) {
   let bestScore = Infinity;
   for (let i = 0; i < openList.length; i++) {
     const cell = openList[i];
-    const score = costSoFar[cell.row][cell.col] + Math.hypot(goal.col - cell.col, goal.row - cell.row);
+    const colsLeft = Math.abs(goal.col - cell.col);
+    const rowsLeft = Math.abs(goal.row - cell.row);
+    const score = costSoFar[cell.row][cell.col] + Math.max(colsLeft, rowsLeft) + (Math.SQRT2 - 1) * Math.min(colsLeft, rowsLeft);
     if (score < bestScore) {
       bestScore = score;
       bestIndex = i;
@@ -1512,24 +1634,21 @@ function buildPath(cameFrom, start, goal) {
 }
 
 // path configurations
-const repathInterval = 0.5;
 let creaturePath = [];
-let repathTimer = 0;
 // vars. for the current path targets
 let pathTargetX = 0;
 let pathTargetZ = 0;
 
+// given a path, follow it
 function followCreaturePath(targetX, targetZ, speed, deltaTime) {
-  repathTimer -= deltaTime;
 
-  if (repathTimer <= 0 || flatDistance(targetX, targetZ, pathTargetX, pathTargetZ) > 2) {
+  if (flatDistance(targetX, targetZ, pathTargetX, pathTargetZ) > 2) {
     creaturePath = findPath(creature.position.x, creature.position.z, targetX, targetZ);
 
     // heads straight for target if no route
     if (creaturePath === null) {
       creaturePath = [];
     }
-    repathTimer = repathInterval;
     pathTargetX = targetX;
     pathTargetZ = targetZ;
     drawPathLine();
@@ -1666,6 +1785,9 @@ document.addEventListener("keydown", function(event) {
   if (event.code === "KeyD") {
     moveRight = true;
   }
+  if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
+    sprintHeld = true;
+  }
 
   // Toggles the flashlight on and off when the 'F' key is pressed (prevents from repeatedly triggering while holding the key down)
   // Only works when the pointer is locked to the game canvas
@@ -1688,6 +1810,9 @@ document.addEventListener("keyup", function(event) {
   if (event.code === "KeyD") {
     moveRight = false;
   }
+  if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
+    sprintHeld = false;
+  }
 });
 
 // Listener that resets player movement when the window loses focus
@@ -1696,6 +1821,7 @@ window.addEventListener("blur", function() {
   moveBackward = false;
   moveLeft = false;
   moveRight = false;
+  sprintHeld = false;
 });
 
 // Listener that resets player movement when the pointer lock is lost
@@ -1705,6 +1831,7 @@ document.addEventListener("pointerlockchange", function() {
     moveBackward = false;
     moveLeft = false;
     moveRight = false;
+    sprintHeld = false;
   }
 });
 
@@ -1818,7 +1945,10 @@ function animate() {
   scene.fog.color.copy(scene.background);
 
   // Calculates the distance the player moves this frame
-  const movementAmount = movementSpeed * deltaTime;
+  const isMoving = moveForward || moveBackward || moveLeft || moveRight;
+  const isSprinting = sprintHeld && isMoving && !outOfBreath;
+  updateStamina(isSprinting, deltaTime);
+  const movementAmount = (isSprinting ? sprintSpeed : walkSpeed) * deltaTime;
 
   // Calculate the forward vector based on the player's yaw angle
   const forwardX = -Math.sin(yaw);
@@ -1925,6 +2055,23 @@ function animate() {
       getTerrainHeight(camera.position.x, camera.position.z) + playerEyeHeight;
   }
 
+  // if the player is caught, turn the camera toward the creature
+  if (playerCaught) {
+    const dx = creature.position.x - camera.position.x;
+    const dz = creature.position.z - camera.position.z;
+    const dy = creature.position.y + caughtLookHeight - camera.position.y;
+
+    const targetYaw = Math.atan2(-dx, -dz);
+    const targetPitch = Math.atan2(dy, Math.sqrt(dx * dx + dz * dz));
+    const yawDifference = Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw));
+    const turnAmount = Math.min(caughtTurnSpeed * deltaTime, 1);
+
+    yaw += yawDifference * turnAmount;
+    pitch += (targetPitch - pitch) * turnAmount;
+    camera.rotation.x = pitch;
+    camera.rotation.y = yaw;
+  }
+  
   // Position the flashlight at the camera's location and orient it in the direction the camera is facing
   flashLight.position.set(
     camera.position.x,
