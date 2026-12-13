@@ -147,7 +147,7 @@
       <div id="gameControls">
         <h2>Game Controls</h2>
         <p><strong>WASD:</strong> Move around</p>
-        <p><strong>Ctrl:</strong> Hold to crouch and sneak</p>
+        <p><strong>C:</strong> Hold to crouch and sneak</p>
         <p><strong>Shift:</strong> Sprint (uses stamina)</p>
         <p><strong>Mouse:</strong> Look around</p>
         <p><strong>F:</strong> Toggle flashlight</p>
@@ -200,6 +200,9 @@ scene.add(camera);
 // Create an audio listener for the player
 const audioListener = new THREE.AudioListener();
 camera.add(audioListener);
+
+// Disable all game audio by default
+audioListener.setMasterVolume(0);
 
 // Create an audio loader for loading sound files
 const audioLoader = new THREE.AudioLoader();
@@ -1941,17 +1944,24 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // Softer shadow edges
 document.body.appendChild(renderer.domElement);
 
-// Enable title screen ambience after user interaction
+// Toggle all game audio with the Enable Sound button
 document.getElementById("enableSoundButton").addEventListener("click", async function() {
-  await audioListener.context.resume();
-  titleAudioEnabled = true;
-  this.textContent = "Sound Enabled";
-  this.disabled = true;
+  titleAudioEnabled = !titleAudioEnabled;
+
+  if (titleAudioEnabled) {
+    audioListener.setMasterVolume(1);
+    this.textContent = "Disable Sound";
+    await audioListener.context.resume();
+  } else {
+    audioListener.setMasterVolume(0);
+    updateSoundLoop(titleAmbience, false);
+    this.textContent = "Enable Sound";
+  }
 });
 
 // Starts the game when the Start Game button is clicked
 document.getElementById("startButton").addEventListener("click", function() {
-  if (audioListener.context.state === "suspended") {
+  if (titleAudioEnabled && audioListener.context.state === "suspended") {
     audioListener.context.resume();
   }
   gameStarted = true;
@@ -1959,8 +1969,8 @@ document.getElementById("startButton").addEventListener("click", function() {
   // Stop title ambience when gameplay starts
   updateSoundLoop(titleAmbience, false);
 
-  // Play forest ambience when the game starts
-  if (forestAmbience.buffer && !forestAmbience.isPlaying) {
+  // Play forest ambience only when sound is enabled
+  if (titleAudioEnabled && forestAmbience.buffer && !forestAmbience.isPlaying) {
     forestAmbience.play();
   }
 
@@ -2035,8 +2045,8 @@ document.addEventListener("keydown", function(event) {
     sprintHeld = true;
   }
 
-  // Handle crouching when the Control key is pressed
-  if ((event.code === "ControlLeft" || event.code === "ControlRight")
+  // Handle crouching when the C key is pressed
+  if (event.code === "KeyC"
       && document.pointerLockElement === renderer.domElement) {
     isCrouching = true;
   }
@@ -2070,8 +2080,8 @@ document.addEventListener("keyup", function(event) {
     moveRight = false;
   }
 
-  // Handle crouching when the Control key is released
-  if (event.code === "ControlLeft" || event.code === "ControlRight") {
+  // Handle crouching when the C key is released
+  if (event.code === "KeyC") {
     isCrouching = false;
   }
   // Listener that sprinting with the left shift key
