@@ -744,10 +744,10 @@ let moveRight = false;
 const mouseSensitivity = 0.002;
 
 // Player movement speed
-const walkSpeed = 7;
+const walkSpeed = 6;
 
 // stamina configurations
-const sprintSpeed = 12;
+const sprintSpeed = 10;
 const maxStamina = 4;
 const staminaRegenRate = 0.25;
 const staminaRecoverAmount = 0.3;
@@ -756,6 +756,7 @@ let stamina = maxStamina;
 let sprintHeld = false;
 let outOfBreath = false;
 
+// replenishes or deplenishes stamina based on if you are sprinting or not
 function updateStamina(isSprinting, deltaTime) {
   if (isSprinting) {
     stamina = Math.max(stamina - deltaTime, 0);
@@ -849,9 +850,11 @@ for (let i = 0; i < 150; i++) {
 const smallStoneCount = 250;
 const bigRockCount = 25;
 
+// rock properties
 const rockGeometry = new THREE.DodecahedronGeometry(1);
 const rockMaterial = new THREE.MeshStandardMaterial({map: rockTexture, flatShading: true});
 
+// set a rock for each stone
 for (let i = 0; i < smallStoneCount; i++) {
   const spot = getRandomTreePosition();
   const size = 0.2 + Math.random() * 0.3;
@@ -864,6 +867,7 @@ for (let i = 0; i < smallStoneCount; i++) {
   scene.add(stone);
 }
 
+// keep testing rock positions until valid
 function getRandomRockPosition(size) {
   while (true) {
     const spot = getRandomTreePosition();
@@ -881,6 +885,7 @@ function getRandomRockPosition(size) {
   }
 }
 
+// set the big rocks
 for (let i = 0; i < bigRockCount; i++) {
   const size = 1.5 + Math.random() * 0.7;
   const spot = getRandomRockPosition(size);
@@ -1349,11 +1354,11 @@ gltfLoader.load("assets/creature.glb", function(gltf) {
 // creature pathing variables
 const creatureWalkspeed = 5;
 const creatureRunSpeed = 6;
-const creatureMaxRunSpeed = 15;
-const creatureChaseAcceleration = 0.5;
+const creatureMaxRunSpeed = 12;
+const creatureChaseAcceleration = 0.25;
 const creatureWanderPause = 2;
-const creatureDetectRange = 25;
-const creatureLoseRange = 25;
+const creatureDetectRange = 30;
+const creatureLoseRange = 35;
 const creatureFacingOffset = 0;
 const creatureCatchDistance = 2;
 let creatureChaseSpeed = creatureRunSpeed;
@@ -1634,6 +1639,7 @@ let creaturePath = [];
 let pathTargetX = 0;
 let pathTargetZ = 0;
 
+// given a path, follow it
 function followCreaturePath(targetX, targetZ, speed, deltaTime) {
 
   if (flatDistance(targetX, targetZ, pathTargetX, pathTargetZ) > 2) {
@@ -2049,6 +2055,7 @@ function animate() {
       getTerrainHeight(camera.position.x, camera.position.z) + playerEyeHeight;
   }
 
+  // if the player is caught, turn the camera toward the creature
   if (playerCaught) {
     const dx = creature.position.x - camera.position.x;
     const dz = creature.position.z - camera.position.z;
