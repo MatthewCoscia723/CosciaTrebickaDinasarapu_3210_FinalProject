@@ -60,7 +60,7 @@
       }
 
       /* Game button styling */
-      #startButton, #playAgainButton, #tryAgainButton {
+      #enableSoundButton, #startButton, #playAgainButton, #tryAgainButton {
         background-color: #151515;
         color: white;
         border: 2px solid white;
@@ -69,7 +69,10 @@
         cursor: pointer;
       }
 
-      /* Game button hover effect */
+      #enableSoundButton {
+        margin-bottom: 12px;
+      }
+
       #startButton:hover, #playAgainButton:hover, #tryAgainButton:hover {
         background-color: #333333;
       }
@@ -132,6 +135,7 @@
         <p><strong>Left Click:</strong> Recapture mouse</p>
         <p><strong>Battery Collection:</strong> Walk near a battery to collect it.</p>
       </div>
+      <button id="enableSoundButton">Enable Sound</button>
       <button id="startButton">Start Game</button>
     </div>
     <div id="winScreen" style="display: none;">
@@ -163,13 +167,107 @@ scene.fog = new THREE.FogExp2(0x0b1026, 0.025); // Adds exponential fog to the s
 // Configures the Camera (Perspective Projection)
 // Arguments: Field of View (deg), Aspect Ratio, Near Clipping Plane, Far Clipping Plane
 const camera = new THREE.PerspectiveCamera(
-  75, // Wider FOV for first person 
-  window.innerWidth / window.innerHeight, 
-  0.1, 
+  75, // Wider FOV for first person
+  window.innerWidth / window.innerHeight,
+  0.1,
   1000
 );
 camera.rotation.order = "YXZ";
 scene.add(camera);
+
+// Create an audio listener for the player
+const audioListener = new THREE.AudioListener();
+camera.add(audioListener);
+
+// Create an audio loader for loading sound files
+const audioLoader = new THREE.AudioLoader();
+
+// Create non-positional audio objects
+const forestAmbience = new THREE.Audio(audioListener);
+const playerFootsteps = new THREE.Audio(audioListener);
+const creatureDetectSound = new THREE.Audio(audioListener);
+const creatureAttackSound = new THREE.Audio(audioListener);
+const batteryCollectSound = new THREE.Audio(audioListener);
+const flashlightOnSound = new THREE.Audio(audioListener);
+const flashlightOffSound = new THREE.Audio(audioListener);
+const gameOverSound = new THREE.Audio(audioListener);
+const victorySound = new THREE.Audio(audioListener);
+const heartbeatSound = new THREE.Audio(audioListener);
+const heavyBreathingSound = new THREE.Audio(audioListener);
+const titleAmbience = new THREE.Audio(audioListener);
+
+// Create positional audio objects
+const creatureGrowlSound = new THREE.PositionalAudio(audioListener);
+const creatureFootsteps = new THREE.PositionalAudio(audioListener);
+const campfireSound = new THREE.PositionalAudio(audioListener);
+const branchSnapSound = new THREE.PositionalAudio(audioListener);
+const distantScreamSound = new THREE.PositionalAudio(audioListener);
+
+// Load forest ambience audio
+audioLoader.load("assets/audio/forest_ambience.wav", function(buffer) {
+  forestAmbience.setBuffer(buffer);
+  forestAmbience.setLoop(true);
+  forestAmbience.setVolume(0.125);
+
+  // Play forest ambience if the game has already started
+  if (gameStarted && !gameOver && !forestAmbience.isPlaying) {
+    forestAmbience.play();
+  }
+});
+
+// Load and configure audio files
+function loadGameSound(sound, filename, loop, volume) {
+  audioLoader.load("assets/audio/" + filename, function(buffer) {
+    sound.setBuffer(buffer);
+    sound.setLoop(loop);
+    sound.setVolume(volume);
+  });
+}
+
+// Start or stop looping audio based on a condition
+function updateSoundLoop(sound, shouldPlay) {
+  if (shouldPlay && sound.buffer) {
+    if (!sound.isPlaying) {
+      sound.play();
+    }
+  } else if (sound.isPlaying) {
+    sound.stop();
+  }
+}
+
+// Play a one-time sound effect
+function playOneShot(sound) {
+  if (sound.buffer) {
+    if (sound.isPlaying) {
+      sound.stop();
+    }
+    sound.play();
+  }
+}
+
+// Track title and end-screen audio
+let titleAudioEnabled = false;
+let pendingEndSound = null;
+
+// Load environmental and movement audio
+loadGameSound(playerFootsteps, "footsteps.wav", true, 0.45);
+loadGameSound(campfireSound, "campfire.wav", true, 3.0);
+loadGameSound(creatureGrowlSound, "creature_growl.wav", true, 0.7);
+loadGameSound(creatureDetectSound, "creature_detect.m4a", false, 0.65);
+loadGameSound(creatureAttackSound, "creature_attack.ogg", false, 0.2);
+loadGameSound(creatureFootsteps, "creature_footsteps.mp3", true, 0.5);
+loadGameSound(heartbeatSound, "heartbeat.wav", true, 0.75);
+loadGameSound(heavyBreathingSound, "heavy_breathing.wav", true, 0.65);
+loadGameSound(branchSnapSound, "branch_snap.mp3", false, 0.3);
+loadGameSound(distantScreamSound, "distant_scream.mp3", false, 0.4);
+
+// Load gameplay and screen audio
+loadGameSound(batteryCollectSound, "battery_pickup.mp3", false, 0.6);
+loadGameSound(flashlightOnSound, "flashlight_on.mp3", false, 0.5);
+loadGameSound(flashlightOffSound, "flashlight_off.mp3", false, 0.5);
+loadGameSound(titleAmbience, "title_ambience.ogg", true, 0.25);
+loadGameSound(gameOverSound, "game_over.wav", false, 0.4);
+loadGameSound(victorySound, "victory.wav", false, 0.4);
 
 // IMPORTANT: Width and depth of the square terrain
 const terrainSize = 200;
@@ -224,7 +322,7 @@ const campsiteFlatRadius = 14;
 const campsiteBlendWidth = 10;
 
 // IMPORTANT: Radius around the campsite where no trees spawn, between the flat ground and the end of the slope
-const campsiteClearingRadius = 18; 
+const campsiteClearingRadius = 18;
 
 // IMPORTANT: Distance from the map's edge where no trees spawn
 const treeEdgeMargin = 10;
@@ -380,7 +478,7 @@ const dayLightColor = new THREE.Color(0xffe8b0);
 // Function that returns the terrain height at a world position by blending the 4 nearest vertices
 function getTerrainHeight(x, z) {
   const positions = terrain.geometry.attributes.position; // Attribute that stores every vertex's current height
-  const cellSize = terrainSize / terrainSegments; // Width of one grid square 
+  const cellSize = terrainSize / terrainSegments; // Width of one grid square
   const rowLength = terrainSegments + 1; // Number of vertices in each row
 
   // Converts the world position into grid coordinates, where 0 is the terrain's edge
@@ -467,7 +565,7 @@ function LSystem(axiom, rules, iterations) {
           let choices = rules[symbol];
           let randomIndex = Math.floor(Math.random() * choices.length);
           next += choices[randomIndex];
-        } 
+        }
         // otherwise, it's deterministic
         else {
           next += rules[symbol];
@@ -502,7 +600,7 @@ function createTree(instructions, branchLength, branchAngle) {
 
     // when the instruction is an F, create a branch
     if (symbol === "F") {
-      
+
       // calculate branch end positions
       const endX = x + Math.sin(angle) * branchLength;
       const endY = y + Math.cos(angle) * branchLength;
@@ -517,7 +615,7 @@ function createTree(instructions, branchLength, branchAngle) {
 
       // add branch to the group
       tree.add(branch);
-      
+
       // add leaves to the end of a branch
       if (instructions[i + 1] === "]" || i === instructions.length - 1) {
         for (let j = 0; j < 1; j++) {
@@ -548,7 +646,7 @@ function createTree(instructions, branchLength, branchAngle) {
     else if (symbol === "[") {
       stack.push([x, y, angle]);
     }
-    
+
     // if the symbol is a ], return the stored data
     else if (symbol === "]") {
       const saved = stack.pop();
@@ -585,7 +683,7 @@ function fractalNoise(x , z) {
 function createTerrain() {
   const geometry = new THREE.PlaneGeometry(terrainSize, terrainSize, terrainSegments, terrainSegments);
   geometry.rotateX(-Math.PI / 2); // Lays the plane flat so its vertices use x and z
-  
+
   const positions = geometry.attributes.position; // Attribute that stores every vertex's x, y, and z
 
   // Height of the flat campsite ground, taken from the hills at its center so it blends in naturally
@@ -644,6 +742,40 @@ function endGame(result) {
   }
 
   gameOver = true;
+
+  // Select the appropriate end-screen audio
+  if (result === "win") {
+    pendingEndSound = victorySound;
+  } else if (result === "caught") {
+    pendingEndSound = gameOverSound;
+  }
+
+  // Stop forest ambience when the game ends
+  if (forestAmbience.isPlaying) {
+    forestAmbience.stop();
+  }
+
+  // Stop creature and suspense audio when the game ends
+  const suspenseSounds = [
+    creatureGrowlSound,
+    creatureFootsteps,
+    creatureDetectSound,
+    heartbeatSound,
+    heavyBreathingSound,
+    branchSnapSound,
+    distantScreamSound
+  ];
+
+  for (const sound of suspenseSounds) {
+    if (sound.isPlaying) {
+      sound.stop();
+    }
+  }
+
+  // Play the creature attack sound if the player is caught.
+  if (result === "caught" && creatureAttackSound.buffer) {
+    creatureAttackSound.play();
+  }
 
   // Releases the mouse when the game ends
   if (document.pointerLockElement) {
@@ -794,10 +926,15 @@ const campsite = new THREE.Group();
 campsite.position.set(campsiteX, getTerrainHeight(campsiteX, campsiteZ), campsiteZ);
 scene.add(campsite);
 
+// Configure positional campfire audio
+campsite.add(campfireSound);
+campfireSound.setRefDistance(8);
+campfireSound.setRolloffFactor(1);
+
 // Function that builds the fire pit out of scorched ground, a ring of rough stones, and charred logs in the middle
 function createFirePit() {
   const firePit = new THREE.Group();
-  
+
   // Dark circle that looks like scorched ground covered in ash
   const ash = new THREE.Mesh(new THREE.CircleGeometry(1.1, 24), new THREE.MeshStandardMaterial({color: 0x1a1a1a}));
   ash.rotation.x = -Math.PI / 2; // Lays the circle flat on the ground
@@ -844,7 +981,7 @@ const benchLog = new THREE.Mesh(benchLogGeometry, benchLogMaterial);
 benchLog.rotation.z = Math.PI / 2; // Lays the log on its side
 benchLog.position.set(0, 0.3, -3.5);
 benchLog.castShadow = true;
-campsite.add(benchLog); 
+campsite.add(benchLog);
 
 // Log knocked away from the fire at an angle, as if someone left in a hurry
 const knockedLog = new THREE.Mesh(benchLogGeometry, benchLogMaterial);
@@ -950,7 +1087,7 @@ function createSoftDotTexture() {
   canvas.width = 64;
   canvas.height = 64;
   const context = canvas.getContext("2d");
-  
+
   // Fades from solid white in center to fully see-through at the edge
   const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
   gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
@@ -1034,7 +1171,7 @@ function updateCampfire(deltaTime) {
     }
 
     const sprite = particle.sprite;
-   
+
     // Adds up the forces (mass is 1, so force equals acceleration): lift pushing up like gravity flipped for hot gas, the wind, and damping that slows the particle down
     particleAcceleration.set(windX, particle.lift, 0).addScaledVector(particle.velocity, -fireDamping);
 
@@ -1176,7 +1313,7 @@ function updateBatteries(deltaTime) {
     if (battery.collected) {
       continue;
     }
-    
+
     battery.mesh.rotation.y += batterySpinSpeed * deltaTime;
     battery.mesh.position.y = getTerrainHeight(battery.x, battery.z) + 0.6 + wave * batteryBobHeight;
 
@@ -1186,6 +1323,11 @@ function updateBatteries(deltaTime) {
       scene.remove(battery.mesh);
       batteriesCollected++;
       updateBatteryCounter(); // Shows the new count at the top of the screen
+
+      // Play battery collection audio
+      if (gameStarted && !gameOver) {
+        playOneShot(batteryCollectSound);
+      }
     }
   }
 
@@ -1204,6 +1346,24 @@ function checkForWin() {
 const creature = new THREE.Group();
 creature.position.set(creatureStartX, getTerrainHeight(creatureStartX, creatureStartZ), creatureStartZ);
 scene.add(creature);
+
+// Attach positional audio to the creature
+creature.add(creatureGrowlSound);
+creatureGrowlSound.setRefDistance(8);
+creatureGrowlSound.setRolloffFactor(1);
+
+creature.add(creatureFootsteps);
+creatureFootsteps.setRefDistance(5);
+creatureFootsteps.setRolloffFactor(1);
+
+// Configure environmental suspense sounds
+scene.add(branchSnapSound);
+branchSnapSound.setRefDistance(8);
+
+scene.add(distantScreamSound);
+distantScreamSound.setRefDistance(15);
+
+let suspenseSoundTimer = 15;
 
 // Loader that reads .glb 3D model files
 const gltfLoader = new THREE.GLTFLoader();
@@ -1230,7 +1390,7 @@ gltfLoader.load("assets/creature.glb", function(gltf) {
   for (const clip of gltf.animations) {
     creatureActions[clip.name] = creatureMixer.clipAction(clip);
   }
-  
+
   // Makes the attack and death animations play once and hold their last pose instead of repeating
   creatureActions.attack.setLoop(THREE.LoopOnce);
   creatureActions.attack.clampWhenFinished = true;
@@ -1284,11 +1444,11 @@ function moveCreatureToward(targetX, targetZ, speed, deltaTime) {
     nextZ = creature.position.z + (dz / distance) * stepSize;
     creature.rotation.y = Math.atan2(dx,dz) + creatureFacingOffset;
   }
-  
+
   if (isInSafeZone(nextX, nextZ)) {
     return true;
   }
-  
+
   // keeps a creature there. height is taken into account by making it a function of x,z
   creature.position.set(nextX, getTerrainHeight(nextX, nextZ), nextZ);
   return arrived;
@@ -1314,13 +1474,13 @@ function pickWanderTarget() {
 }
 // runs every frame for creature decisions on wandering
 function updateCreature(deltaTime) {
-  
-  // Prevents the creature from moving when the game 
+
+  // Prevents the creature from moving when the game
   // hasn't started or when the game is over
   if (!gameStarted || gameOver) {
     return;
   }
-  
+
   // where the player is, how far they are, and whether they are in the safe zone
   const playerX = camera.position.x;
   const playerZ = camera.position.z;
@@ -1356,7 +1516,7 @@ function updateCreature(deltaTime) {
     if (wanderPauseTimer <= 0) {
       pickWanderTarget();
     }
-  } 
+  }
   // otherwise it's just always in the walking animation travelling to the new wandering place.
   else {
     playCreatureAnimation("walk");
@@ -1546,14 +1706,14 @@ function followCreaturePath(targetX, targetZ, speed, deltaTime) {
     if (creaturePath.length === 0) {
       return moveCreatureToward(targetX, targetZ, speed, deltaTime);
     }
-    
+
     // walks to next waypoint and removes from path
     const reachedWayPoint = moveCreatureToward(creaturePath[0].x, creaturePath[0].z, speed, deltaTime);
     if (reachedWayPoint) {
       creaturePath.shift();
     }
     return false;
-  } 
+  }
 
 // IMPORTANT: USED FOR OUR DEBUGGING; (could possibly show during presentation(?))
 const navDebug = new THREE.Group();
@@ -1604,15 +1764,35 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // Softer shadow edges
 document.body.appendChild(renderer.domElement);
 
+// Enable title screen ambience after user interaction
+document.getElementById("enableSoundButton").addEventListener("click", async function() {
+  await audioListener.context.resume();
+  titleAudioEnabled = true;
+  this.textContent = "Sound Enabled";
+  this.disabled = true;
+});
+
 // Starts the game when the Start Game button is clicked
 document.getElementById("startButton").addEventListener("click", function() {
+  if (audioListener.context.state === "suspended") {
+    audioListener.context.resume();
+  }
   gameStarted = true;
+
+  // Stop title ambience when gameplay starts
+  updateSoundLoop(titleAmbience, false);
+
+  // Play forest ambience when the game starts
+  if (forestAmbience.buffer && !forestAmbience.isPlaying) {
+    forestAmbience.play();
+  }
+
   document.getElementById("titleScreen").style.display = "none";
   document.getElementById("crosshair").style.display = "block";
 
   // Captures the mouse for gameplay
   const lockRequest = renderer.domElement.requestPointerLock();
-  
+
   // Handles the promise rejection if the pointer lock request fails
   if (lockRequest) {
     lockRequest.catch(function() {});
@@ -1685,6 +1865,13 @@ document.addEventListener("keydown", function(event) {
   // Only works when the pointer is locked to the game canvas
   if (event.code === "KeyF" && !event.repeat && document.pointerLockElement === renderer.domElement) {
     flashLight.visible = !flashLight.visible;
+
+    // Play the corresponding flashlight sound
+    if (flashLight.visible) {
+      playOneShot(flashlightOnSound);
+    } else {
+      playOneShot(flashlightOffSound);
+    }
   }
 });
 
@@ -1742,7 +1929,7 @@ window.addEventListener("resize", onWindowResize);
 // Function that runs once per frame to update and draw the scene
 function animate() {
   requestAnimationFrame(animate); // Schedules the next frame
-  
+
   // Update the orbit angle for the sun and moon based on the elapsed time
   const deltaTime = clock.getDelta();
 
@@ -1837,6 +2024,10 @@ function animate() {
 
   // Update the fog color to match the current background color
   scene.fog.color.copy(scene.background);
+
+  // Record the player's position before movement
+  const audioPreviousX = camera.position.x;
+  const audioPreviousZ = camera.position.z;
 
   // Determine the movement amount for the current frame based on the player's state
   let movementAmount;
@@ -1949,14 +2140,50 @@ function animate() {
     );
 
   }
-    
+
   // Update the camera's vertical position based on whether the player is crouching or standing
   if (isCrouching) {
     camera.position.y = getTerrainHeight(camera.position.x, camera.position.z) + crouchEyeHeight;
   } else {
     camera.position.y = getTerrainHeight(camera.position.x, camera.position.z) + playerEyeHeight;
   }
-  
+
+  // Determine whether the player has moved
+  const playerMoved =
+    Math.abs(camera.position.x - audioPreviousX) > 0.0001 ||
+    Math.abs(camera.position.z - audioPreviousZ) > 0.0001;
+
+  // Update player footsteps
+  if (gameStarted && !gameOver &&
+      document.pointerLockElement === renderer.domElement &&
+      playerMoved && playerFootsteps.buffer) {
+
+        const footstepVolume = isCrouching ? 0.15 : 0.45;
+        const footstepRate = isCrouching ? 0.65 : 1.0;
+
+        if (playerFootsteps.getVolume() !== footstepVolume) {
+          playerFootsteps.setVolume(footstepVolume);
+        }
+
+        if (playerFootsteps.getPlaybackRate() !== footstepRate) {
+          playerFootsteps.setPlaybackRate(footstepRate);
+        }
+
+        if (!playerFootsteps.isPlaying) {
+          playerFootsteps.play();
+        }
+    } else if (playerFootsteps.isPlaying) {
+        playerFootsteps.stop();
+    }
+
+    // Update campfire audio
+    if (gameStarted && !gameOver && campfireSound.buffer) {
+      if (!campfireSound.isPlaying) {
+        campfireSound.play();
+      }
+    } else if (campfireSound.isPlaying) {
+      campfireSound.stop();
+    }
 
   // Position the flashlight at the camera's location and orient it in the direction the camera is facing
   flashLight.position.set(
@@ -1964,23 +2191,127 @@ function animate() {
     camera.position.y,
     camera.position.z
   );
-  
+
   // Get the direction the camera is facing to orient the flashlight
   camera.getWorldDirection(flashLightDirection);
 
   // Position the flashlight's target slightly ahead of the camera in the direction it is facing
   flashLight.target.position.copy(camera.position).add(flashLightDirection);
 
+  // Record the creature's previous position and state
+  const audioCreaturePreviousX = creature.position.x;
+  const audioCreaturePreviousZ = creature.position.z;
+  const previousCreatureState = creatureState;
+
   // runs the creature's pathfinding for this frame
   updateCreature(deltaTime);
-  
+
+  // Update creature and suspense audio
+  if (gameStarted && !gameOver) {
+
+    const creatureDistance = flatDistance(
+      camera.position.x,
+      camera.position.z,
+      creature.position.x,
+      creature.position.z
+    );
+
+    const creatureMoved =
+        Math.abs(creature.position.x - audioCreaturePreviousX) > 0.0001 ||
+        Math.abs(creature.position.z - audioCreaturePreviousZ) > 0.0001;
+
+    const playerIsChased = creatureState === "chase";
+
+    const audioPlayerIsSafe = isInSafeZone(
+      camera.position.x,
+      camera.position.z
+    );
+
+    // Creature growling
+    updateSoundLoop(creatureGrowlSound, creatureDistance < 35);
+
+    // Creature footsteps
+    updateSoundLoop(creatureFootsteps, creatureMoved && creatureDistance < 40);
+
+    // Play detection sound when the chase begins
+    if (playerIsChased && previousCreatureState !== "chase" && creatureDetectSound.buffer) {
+      if (creatureDetectSound.isPlaying) {
+        creatureDetectSound.stop();
+      }
+
+      creatureDetectSound.play();
+    }
+
+    // Stop detection sound when the chase ends
+    if (!playerIsChased && creatureDetectSound.isPlaying) {
+      creatureDetectSound.stop();
+    }
+
+    // Increase heartbeat speed as the creature approaches
+    updateSoundLoop(heartbeatSound, creatureDistance < 30 && !audioPlayerIsSafe);
+
+    if (heartbeatSound.isPlaying) {
+      const heartbeatRate = 1 + (1 - creatureDistance / 30);
+
+      if (Math.abs(heartbeatSound.getPlaybackRate() - heartbeatRate) > 0.05) {
+        heartbeatSound.setPlaybackRate(heartbeatRate);
+      }
+    }
+
+    // Heavy breathing during a chase
+    updateSoundLoop(heavyBreathingSound, playerIsChased);
+
+    // Random suspense sounds outside the campsite
+    if (!audioPlayerIsSafe && !playerIsChased) {
+      suspenseSoundTimer -= deltaTime;
+
+      if (suspenseSoundTimer <= 0) {
+        const suspenseSound = Math.random() < 0.5
+            ? branchSnapSound
+            : distantScreamSound;
+
+        const soundAngle = Math.random() * Math.PI * 2;
+
+        const soundX = THREE.MathUtils.clamp(
+          camera.position.x + Math.cos(soundAngle) * 15,
+          -terrainLimit, terrainLimit
+        );
+
+        const soundZ = THREE.MathUtils.clamp(
+          camera.position.z + Math.sin(soundAngle) * 15,
+          -terrainLimit, terrainLimit
+        );
+
+        suspenseSound.position.set(soundX, getTerrainHeight(soundX, soundZ) + 2, soundZ);
+
+        if (suspenseSound.buffer && !branchSnapSound.isPlaying && !distantScreamSound.isPlaying) {
+          suspenseSound.play();
+        }
+
+        suspenseSoundTimer = 15 + Math.random() * 20;
+      }
+    }
+  }
+
   // Spins, bobs, and pulses the batteries for this frame
   updateBatteries(deltaTime);
 
   // Checks whether the player has won this frame
   checkForWin();
 
-  // Flickers the campfire for this frame 
+  // Update title screen ambience
+  updateSoundLoop(titleAmbience,
+    titleAudioEnabled && !gameStarted &&
+    audioListener.context.state === "running"
+  );
+
+  // Play end-screen audio after the creature attack finishes
+  if (gameOver && pendingEndSound !== null && !creatureAttackSound.isPlaying && pendingEndSound.buffer) {
+    playOneShot(pendingEndSound);
+    pendingEndSound = null;
+  }
+
+  // Flickers the campfire for this frame
   updateCampfire(deltaTime);
 
   // Advances the creature's animation by this frame's time, once its model has loaded
