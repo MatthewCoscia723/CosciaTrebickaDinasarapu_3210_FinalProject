@@ -176,6 +176,7 @@
       <h1>You Win!</h1>
       <p>You survived the forest.</p>
       <p>You collected all batteries and safely powered the generator!</p>
+      <p id="completionTimeText"></p>
       <button id="playAgainButton">Play Again</button>
     </div>
     <div id="loseScreen" style="display: none;">
@@ -572,6 +573,15 @@ let gameOver = false;
 // flag for determining if the player was caught
 let playerCaught = false;
 
+// tracks the completion time
+let completionTime = 0;
+
+function formatTime(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = Math.floor(totalSeconds % 60);
+  return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+}
+
 // Animation player for the creature, which stays null until its model finishes loading
 let creatureMixer = null;
 
@@ -899,6 +909,7 @@ function endGame(result) {
 
   // Displays the appropriate end screen based on the game result
   if (result === "win") {
+    document.getElementById("completionTimeText").textContent = "Your time: " + formatTime(completionTime);
     document.getElementById("winScreen").style.display = "flex";
   } else if (result === "caught") {
     playerCaught = true;
@@ -2184,6 +2195,11 @@ function animate() {
 
   // Update the orbit angle for the sun and moon based on the elapsed time
   const deltaTime = clock.getDelta();
+
+  // counts up how long the player has been playing
+  if (gameStarted && !gameOver) {
+    completionTime += deltaTime;
+  }
 
   // Update the orbit angle only when the game is active
   if (gameStarted && !gameOver) {
