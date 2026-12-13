@@ -125,6 +125,7 @@
       <div id="gameControls">
         <h2>Game Controls</h2>
         <p><strong>WASD:</strong> Move around</p>
+        <p><strong>Ctrl:</strong> Hold to crouch and sneak</p>
         <p><strong>Mouse:</strong> Look around</p>
         <p><strong>F:</strong> Toggle flashlight</p>
         <p><strong>Esc:</strong> Release mouse capture</p>
@@ -689,6 +690,9 @@ const terrainCenterY = getTerrainHeight(0, 0);
 // Player eye height above the ground
 const playerEyeHeight = 2;
 
+// Player eye height when crouching
+const crouchEyeHeight = 1.2;
+
 // Starting position of the player on the terrain, a few steps away from the campfire at the center of the terrain
 const startX = campsiteX;
 const startZ = campsiteZ + 5;
@@ -702,12 +706,16 @@ let moveForward = false;
 let moveBackward = false;
 let moveLeft = false;
 let moveRight = false;
+let isCrouching = false;
 
 // Mouse sensitivity for camera control
 const mouseSensitivity = 0.002;
 
 // Player movement speed
 const movementSpeed = 10;
+
+// Player movement speed when crouching
+const crouchMovementSpeed = 5;
 
 // Player collision radius
 const playerRadius = 0.5;
@@ -1667,6 +1675,12 @@ document.addEventListener("keydown", function(event) {
     moveRight = true;
   }
 
+  // Handle crouching when the Control key is pressed
+  if ((event.code === "ControlLeft" || event.code === "ControlRight")
+      && document.pointerLockElement === renderer.domElement) {
+    isCrouching = true;
+  }
+
   // Toggles the flashlight on and off when the 'F' key is pressed (prevents from repeatedly triggering while holding the key down)
   // Only works when the pointer is locked to the game canvas
   if (event.code === "KeyF" && !event.repeat && document.pointerLockElement === renderer.domElement) {
@@ -1688,6 +1702,11 @@ document.addEventListener("keyup", function(event) {
   if (event.code === "KeyD") {
     moveRight = false;
   }
+
+  // Handle crouching when the Control key is released
+  if (event.code === "ControlLeft" || event.code === "ControlRight") {
+    isCrouching = false;
+  }
 });
 
 // Listener that resets player movement when the window loses focus
@@ -1696,6 +1715,7 @@ window.addEventListener("blur", function() {
   moveBackward = false;
   moveLeft = false;
   moveRight = false;
+  isCrouching = false;
 });
 
 // Listener that resets player movement when the pointer lock is lost
@@ -1705,6 +1725,7 @@ document.addEventListener("pointerlockchange", function() {
     moveBackward = false;
     moveLeft = false;
     moveRight = false;
+    isCrouching = false;
   }
 });
 
@@ -1817,8 +1838,15 @@ function animate() {
   // Update the fog color to match the current background color
   scene.fog.color.copy(scene.background);
 
-  // Calculates the distance the player moves this frame
-  const movementAmount = movementSpeed * deltaTime;
+  // Determine the movement amount for the current frame based on the player's state
+  let movementAmount;
+
+  // Calculate the movement amount based on whether the player is crouching or standing
+  if (isCrouching) {
+    movementAmount = crouchMovementSpeed * deltaTime;
+  } else {
+    movementAmount = movementSpeed * deltaTime;
+    }
 
   // Calculate the forward vector based on the player's yaw angle
   const forwardX = -Math.sin(yaw);
@@ -1920,10 +1948,15 @@ function animate() {
       terrainLimit
     );
 
-    // Update the camera's vertical position to follow the terrain
-    camera.position.y = 
-      getTerrainHeight(camera.position.x, camera.position.z) + playerEyeHeight;
   }
+    
+  // Update the camera's vertical position based on whether the player is crouching or standing
+  if (isCrouching) {
+    camera.position.y = getTerrainHeight(camera.position.x, camera.position.z) + crouchEyeHeight;
+  } else {
+    camera.position.y = getTerrainHeight(camera.position.x, camera.position.z) + playerEyeHeight;
+  }
+  
 
   // Position the flashlight at the camera's location and orient it in the direction the camera is facing
   flashLight.position.set(
