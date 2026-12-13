@@ -201,6 +201,21 @@ const campsiteZ = 0;
 // IMPORTANT: Radius of the campsite's safezone, where the creature can't follow the player
 const safeZoneRadius = 12;
 
+// IMPORTANT: Brightness of the campfire's light, which fades to nothing at the edge of the safezone
+const fireLightIntensity = 2;
+
+// IMPORTANT: Number of fire particles in the campfire, where more makes a bigger fire
+const flameParticleCount = 30;
+
+// IMPORTANT: Number of smoke particles rising from the campfire
+const smokeParticleCount = 20;
+
+// IMPORTANT: How strongly the air slows the fire's particles down, where too high makes them move like they're in glue
+const fireDamping = 1.5;
+
+// IMPORTANT: Strength of the wind gusting across the campfire
+const fireWindStrength = 0.4;
+
 // IMPORTANT: Radius of the completely flat ground at the campsite, a bit bigger than the safezone
 const campsiteFlatRadius = 14;
 
@@ -909,12 +924,132 @@ function addCollisionCircles(piece, offsets, radius) {
 // Calculates every campsite piece's final world position, which localToWorld needs before the first frame is drawn
 campsite.updateMatrixWorld(true);
 
-// Adds the solid campsite pieces to the tree list, so the player bunmps into them the same way as trees
+// Adds the solid campsite pieces to the tree list, so the player bumps into them the same way as trees
 addCollisionCircles(campsite, [0], 1.4); // Fire pit, which sits at the campsite's center
 addCollisionCircles(benchLog, [-0.75, 0, 0.75], 0.5);
 addCollisionCircles(knockedLog, [-0.75, 0, 0.75], 0.5);
 addCollisionCircles(tentBody, [-1, 0, 1], 1);
 addCollisionCircles(generatorBody, [0], 0.9);
+
+// Warm light from the dying fire, which fades to nothing exactly at the edge of the safezone so the player can see where it's safe
+const fireLight = new THREE.PointLight(0xff7a2a, fireLightIntensity, safeZoneRadius, 1);
+fireLight.position.set(0, 0.6, 0); // Puts the light just above the fire pit's logs
+campsite.add(fireLight);
+
+// Function that draws a soft white dot on a small canvas, used as the shape of every flame and smoke particle
+function createSoftDotTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const context = canvas.getContext("2d");
+  
+  // Fades from solid white in center to fully see-through at the edge
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
+  gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 64, 64);
+
+  return new THREE.CanvasTexture(canvas);
+}
+
+const softDotTexture = createSoftDotTexture();
+
+// Array that stores every campfire particle as {sprite, isSmoke, velocity, lift, age, lifetime}, reused over and over like an object pool
+const fireParticles = [];
+
+// Reused vector that stores a particle's acceleration while it's being updated
+const particleAcceleration = new THREE.Vector3();
+
+// Function that sends a particle back to the bottom of the fire with a fresh random velocity and lifetime
+function resetFireParticle(particle) {
+  particle.age = 0;
+  particle.sprite.position.set((Math.random() - 0.5) * 0.6, 0.3, (Math.random() - 0.5) * 0.6); // Starts somewhere among the logs
+  particle.velocity.set((Math.random() - 0.5) * 0.4, Math.random() * 0.5, (Math.random() - 0.5) * 0.4); // Random starting velocity
+
+  // Smoke lives longer and has less lift than flames, so it rises slower and drifts further
+  if (particle.isSmoke) {
+    particle.lifetime = 3 + Math.random() * 2;
+    particle.lift = 1;
+  } else {
+    particle.lifetime = 0.6 + Math.random() * 0.6;
+    particle.lift = 3;
+  }
+}
+
+// Function that creates one flame or smoke particle and adds it to the campsite
+function createFireParticle(isSmoke) {
+  const material = new THREE.SpriteMaterial({
+    map: softDotTexture,
+    color: isSmoke ? 0x555555 : 0xffaa33,
+    transparent: true,
+    depthWrite: false, // Lets particles overlap without hiding each other
+    blending: isSmoke ? THREE.NormalBlending : THREE.AdditiveBlending // Makes overlapping flames glow brighter
+  });
+
+  const particle = {sprite: new THREE.Sprite(material), isSmoke: isSmoke, velocity: new THREE.Vector3()};
+  resetFireParticle(particle);
+  particle.age = Math.random() * particle.lifetime; // Starts each particle partway through its life so they don't all rise together
+  campsite.add(particle.sprite);
+  fireParticles.push(particle);
+}
+
+// Creates the dying fire's flame and smoke particles
+for (let i = 0; i < flameParticleCount; i++) {
+  createFireParticle(false);
+}
+for (let i = 0; i < smokeParticleCount; i++) {
+  createFireParticle(true);
+}
+
+// Seconds the fire has been burning, used to drive the flicker
+let fireTime = 0;
+
+// Function that animates the campfire, run once per frame
+function updateCampfire(deltaTime) {
+  fireTime += deltaTime;
+
+  // Calculates an uneven flicker by mixing two waves at different speeds with a little randomness
+  const flicker = Math.sin(fireTime * 9) * 0.5 + Math.sin(fireTime * 23) * 0.3 + Math.random() * 0.2;
+  fireLight.intensity = fireLightIntensity * (1 + flicker * 0.15);
+
+  // Calculates this frame's wind, which gusts back and forth over time and pushes every particle sideways
+  const windX = fireWindStrength * Math.sin(fireTime * 0.8);
+
+  // Moves every particle with forces and Euler integration, then resizes, recolors, and fades it as it ages
+  for (const particle of fireParticles) {
+    particle.age += deltaTime;
+
+    // Starts the particle over at the bottom once it has lived its whole lifetime
+    if (particle.age >= particle.lifetime) {
+      resetFireParticle(particle);
+    }
+
+    const sprite = particle.sprite;
+   
+    // Adds up the forces (mass is 1, so force equals acceleration): lift pushing up like gravity flipped for hot gas, the wind, and damping that slows the particle down
+    particleAcceleration.set(windX, particle.lift, 0).addScaledVector(particle.velocity, -fireDamping);
+
+    // Steps the particle forward with explicit Euler: position moves by the old velocity, then velocity changes by the acceleration
+    sprite.position.addScaledVector(particle.velocity, deltaTime);
+    particle.velocity.addScaledVector(particleAcceleration, deltaTime);
+
+    const life = particle.age / particle.lifetime; // Goes from 0 when the particle starts up to 1 when it disappears
+
+    if (particle.isSmoke) {
+      // Grows the smoke as it rises, and fades it in and back out
+      const size = 0.5 + life * 1.5;
+      sprite.scale.set(size, size, 1);
+      sprite.material.opacity = Math.sin(life * Math.PI) * 0.35;
+    } else {
+      // Shrinks the flame as it rises, and turns it from yellow to deep red
+      const size = 0.6 * (1 - life);
+      sprite.scale.set(size, size, 1);
+      sprite.material.color.setRGB(1, 0.7 * (1 - life) + 0.1, 0.1);
+      sprite.material.opacity = 1 - life;
+    }
+  }
+}
 
 // Shiny metal material for the battery's body, with a glossy clear coat on top like car paint
 const batteryBodyMaterial = new THREE.MeshPhysicalMaterial({
@@ -1811,6 +1946,9 @@ function animate() {
 
   // Checks whether the player has won this frame
   checkForWin();
+
+  // Flickers the campfire for this frame 
+  updateCampfire(deltaTime);
 
   // Advances the creature's animation by this frame's time, once its model has loaded
   if (creatureMixer !== null) {
