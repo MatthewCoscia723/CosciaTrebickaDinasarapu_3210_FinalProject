@@ -477,10 +477,10 @@ sunLight.shadow.camera.far = 250;
 scene.add(sunLight.target);
 scene.add(sunLight);
 
-// Moon setup using a sphere mesh to represent the moon
+// Moon setup using a sphere mesh to represent the moon and prevent it from being affected by fog
 const moon = new THREE.Mesh(
   new THREE.SphereGeometry(3, 24, 24),
-  new THREE.MeshBasicMaterial({color: 0xb7c9ff})
+  new THREE.MeshBasicMaterial({color: 0xb7c9ff, fog: false})
 );
 scene.add(moon);
 
