@@ -1010,8 +1010,8 @@ const crouchMovementSpeed = 5;
 // Player collision radius
 const playerRadius = 0.5;
 
-// Terrain boundary limit for the player
-const terrainLimit = terrainSize / 2 - 1;
+// Edge of the area the player can walk in, which stops where the wall of trees begins
+const terrainLimit = terrainSize / 2 - treeEdgeMargin;
 
 // Initial ground height at the player's starting position
 const groundHeight = getTerrainHeight(startX, startZ);
@@ -1077,6 +1077,40 @@ for (let i = 0; i < 150; i++) {
   tree.position.set(x, getTerrainHeight(x, z), z);
   scene.add(tree);
   treeList.push({mesh: tree, x: x, z: z, radius: 1});
+}
+
+// IMPORTANT: Number of rows of trees walling in the edge of the map, which have to fit in the treeEdgeMargin strip
+const wallRowCount = 3;
+
+// IMPORTANT: Distance between the trees in each row and between the rows, where smaller makes a thicker wall
+const wallTreeSpacing = 3;
+
+// Every spot along the rows of trees, worked out first so each instanced mesh knows how many copies it needs
+const wallSpots = [];
+
+for (let row = 0; row < wallRowCount; row++) {
+  const distance = terrainLimit + 1.5 + row * wallTreeSpacing; // Distance from the center of the map out to this row
+  const offset = (row % 2) * wallTreeSpacing / 2; // Shifts every other row by half a gap so the gaps don't line up
+
+  // Walks along the row, adding one spot on each of the 4 sides of the map
+  for (let along = -distance + offset; along <= distance; along += wallTreeSpacing) {
+    wallSpots.push({x: along, z: -distance}, {x: along, z: distance}, {x: -distance, z: along}, {x: distance, z: along});
+  }
+}
+
+// Grammars and branch angles of the 3 kinds of tree, in the same order as the forest loop above
+const wallTreeRules = [tree1Rules, tree2Rules, tree3Rules];
+const wallTreeAngles = [Math.PI / 6, Math.PI / 5, Math.PI / 4];
+
+// Plants a tree at every spot along the wall, picking one of the 3 kinds of at random
+for (const spot of wallSpots) {
+  const kind = Math.floor(Math.random() * 3);
+  const tree = createTree(LSystem("F", wallTreeRules[kind], 2), 1.75, wallTreeAngles[kind]);
+
+  tree.scale.set(1.5, 1.5, 1.5);
+  tree.rotation.y = Math.random() * Math.PI * 2;
+  tree.position.set(spot.x, getTerrainHeight(spot.x, spot.z), spot.z);
+  scene.add(tree);
 }
 
 // number of small stepping stones throughout the map
