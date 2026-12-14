@@ -345,7 +345,10 @@ const safeZoneRadius = 12;
 const fireLightIntensity = 2;
 
 // IMPORTANT: Number of fire particles in the campfire, where more makes a bigger fire
-const flameParticleCount = 30;
+const flameParticleCount = 50;
+
+// Size of each flame particle
+const flameSize = 1.5;
 
 // IMPORTANT: Number of smoke particles rising from the campfire
 const smokeParticleCount = 20;
@@ -376,7 +379,7 @@ const creatureStartX = 40;
 const creatureStartZ = -40;
 
 // IMPORTANT: Size of the creature model, where 1 is its original size of about 2.4 units tall
-const creatureScale = 2.4;
+const creatureScale = 1.5;
 
 // IMPORTANT: Seconds the creature takes to blend from one animation into the next, where 0 switches instantly
 const creatureBlendTime = 0.3;
@@ -385,10 +388,10 @@ const creatureBlendTime = 0.3;
 const loseScreenDelay = 2.5;
 
 // camera turn speed when losing
-const caughtTurnSpeed = 2;
+const caughtTurnSpeed = 10;
 
 // height on the creature the camera turns to look at
-const caughtLookHeight = 4;
+const caughtLookHeight = creatureScale * 1.6;
 
 // IMPORTANT: Number of batteries the player has to collect
 const batteryCount = 6;
@@ -1424,7 +1427,7 @@ function updateCampfire(deltaTime) {
       sprite.material.opacity = Math.sin(life * Math.PI) * 0.35;
     } else {
       // Shrinks the flame as it rises, and turns it from yellow to deep red
-      const size = 0.6 * (1 - life) * fireStrength;
+      const size = flameSize * (1 - life) * fireStrength;
       sprite.scale.set(size, size, 1);
       sprite.material.color.setRGB(1, 0.7 * (1 - life) + 0.1, 0.1);
       sprite.material.opacity = 1 - life;
