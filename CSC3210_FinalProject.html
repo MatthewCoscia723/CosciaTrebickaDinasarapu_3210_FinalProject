@@ -981,8 +981,8 @@ const walkSpeed = 6;
 
 // stamina configurations
 const sprintSpeed = 10;
-const maxStamina = 4;
-const staminaRegenRate = 0.25;
+const maxStamina = 6;
+const staminaRegenRate = 0.75;
 const staminaRecoverAmount = 0.3;
 const staminaFill = document.getElementById("staminaFill");
 let stamina = maxStamina;
@@ -1004,7 +1004,9 @@ function updateStamina(isSprinting, deltaTime) {
   }
 
   staminaFill.style.width = (stamina / maxStamina) * 100 + "%";
-  staminaFill.style.backgroundColor = outOfBreath ? "#e05252" : "white";
+  // gradually change the color of the stamina bar based on a gradient
+  const hue = outOfBreath ? 0 : (stamina / maxStamina) * 120;
+  staminaFill.style.backgroundColor = "hsl(" + hue + ", 60%, 45%)";
 }
 
 // Player movement speed when crouching
