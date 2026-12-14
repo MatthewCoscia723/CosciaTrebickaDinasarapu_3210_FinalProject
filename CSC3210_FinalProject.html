@@ -1008,7 +1008,7 @@ function updateStamina(isSprinting, deltaTime) {
 }
 
 // Player movement speed when crouching
-const crouchMovementSpeed = 5;
+const crouchMovementSpeed = 3;
 
 // Player collision radius
 const playerRadius = 0.5;
@@ -1649,6 +1649,7 @@ const creatureMaxRunSpeed = 12;
 const creatureChaseAcceleration = 0.25;
 const creatureWanderPause = 2;
 const creatureDetectRange = 30;
+const creatureCrouchDetectRange = 15;
 const creatureLoseRange = 35;
 const creatureFacingOffset = 0;
 const creatureCatchDistance = 2;
@@ -1728,8 +1729,11 @@ function updateCreature(deltaTime) {
   const playerDistance = flatDistance(creature.position.x, creature.position.z, playerX, playerZ);
   const playerIsSafe = isInSafeZone (playerX, playerZ);
 
+  // if the players crouching, use the crouch detect range. otherwise use normal detect range
+  const detectRange = isCrouching ? creatureCrouchDetectRange : creatureDetectRange;
+
   // starts chasing when the player comes close when they are wandering, unless they are in the safe zone
-  if (creatureState === "wander" && playerDistance < creatureDetectRange && !playerIsSafe) {
+  if (creatureState === "wander" && playerDistance < detectRange && !playerIsSafe) {
     creatureState = "chase";
     creatureChaseSpeed = creatureRunSpeed;
   }
