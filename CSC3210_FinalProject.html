@@ -684,14 +684,13 @@ function createTree(instructions, branchLength, branchAngle) {
   const tree = new THREE.Group();
 
   // Shared "roots" of the tree for all branches
-  const branchGeometry = new THREE.CylinderGeometry(0.13 * branchThinning, 0.13, branchLength, 5);
+  const branchGeometry = new THREE.CylinderGeometry(0.10, 0.13, branchLength, 5);
   const branchMaterial = new THREE.MeshStandardMaterial({map: barkTexture, color: 0x888888});
 
   // values for current positions/directions
   let x = 0;
   let y = 0;
   let angle = 0;
-  let thickness = 1;
   const stack = []; // stores branch positions and angles to go back for branching
 
   // reads each symbol in the grammar rules
@@ -711,7 +710,6 @@ function createTree(instructions, branchLength, branchAngle) {
       // place the branch in the correct positions
       branch.position.set((x + endX) / 2, (y + endY) / 2, 0);
       branch.rotation.z = -angle;
-      branch.scale.set(thickness, 1, thickness);
       branch.castShadow = true;
 
       // add branch to the group
@@ -735,7 +733,6 @@ function createTree(instructions, branchLength, branchAngle) {
       }
       x = endX;
       y = endY;
-      thickness *= branchThinning;
     }
 
     // if the symbol is a +, branch right
@@ -750,7 +747,7 @@ function createTree(instructions, branchLength, branchAngle) {
 
     // if the symbol is a [, save the data before branching
     else if (symbol === "[") {
-      stack.push([x, y, angle, thickness]);
+      stack.push([x, y, angle]);
     }
 
     // if the symbol is a ], return the stored data
@@ -761,7 +758,6 @@ function createTree(instructions, branchLength, branchAngle) {
         x = saved[0];
         y = saved[1];
         angle = saved[2];
-        thickness = saved[3];
       }
     }
   }
