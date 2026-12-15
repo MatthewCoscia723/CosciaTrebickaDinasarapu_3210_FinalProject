@@ -624,8 +624,11 @@ let currentCreatureAction = null;
 const flashLightDirection = new THREE.Vector3();
 
 // Controls the orbit of the sun around the terrain
-let orbitAngle = THREE.MathUtils.degToRad(174);
-const orbitSpeed = THREE.MathUtils.degToRad(96 / 60);
+const sunStartAngle = 174;      // angle sun starts at
+const sunsetSeconds = 30;       // sunset seconds
+
+let orbitAngle = THREE.MathUtils.degToRad(sunStartAngle);
+const orbitSpeed = THREE.MathUtils.degToRad((180 - sunStartAngle) / sunsetSeconds);
 const orbitRadius = 120;
 
 // Three.js's built in Perlin noise generator
@@ -673,6 +676,8 @@ function LSystem(axiom, rules, iterations) {
   }
   return result; // returns completed tree instructions
 }
+
+const branchThinning = 0.90;
 
 // Creates a tree for a given set of grammar rules, how long each branch should be, and the angle it should cut-off from.
 function createTree(instructions, branchLength, branchAngle) {
@@ -1143,6 +1148,7 @@ for (const spot of wallSpots) {
   tree.rotation.y = Math.random() * Math.PI * 2;
   tree.position.set(spot.x, getTerrainHeight(spot.x, spot.z), spot.z);
   scene.add(tree);
+  treeList.push({mesh: tree, x: spot.x, z: spot.z, radius: 1});
 }
 
 // number of small stepping stones throughout the map
