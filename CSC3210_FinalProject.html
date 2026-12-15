@@ -441,12 +441,17 @@ const tentTexture = textureLoader.load("assets/maroonCloth.jpg");
 // Chipped paint and rust texturing for the campsite's dead generator
 const generatorTexture = textureLoader.load("assets/paintedMetal.jpg");
 
-const leafGeometry = new THREE.SphereGeometry(0.6, 6, 5);
+// Shape of one clump of leaves, a low-poly ball with flat faces so it reads as a cluster instead of a smooth sphere
+const leafGeometry = new THREE.IcosahedronGeometry(0.6, 0);
+
+// IMPORTANT: Number of leaf clumps at the end of each branch, where more makes fuller trees but slower loading
+const leafClumpsPerBranch = 3;
+
 const leafMaterials = [
-  new THREE.MeshStandardMaterial({map: leafTexture, color: 0x276235, side: THREE.DoubleSide}),
-  new THREE.MeshStandardMaterial({map: leafTexture, color: 0x71AA34, side: THREE.DoubleSide}),
-  new THREE.MeshStandardMaterial({map: leafTexture, color: 0x6F9940, side: THREE.DoubleSide}),
-  new THREE.MeshStandardMaterial({map: leafTexture, color: 0xA9E79B, side: THREE.DoubleSide})
+  new THREE.MeshStandardMaterial({map: leafTexture, color: 0x276235, side: THREE.DoubleSide, flatShading: true}),
+  new THREE.MeshStandardMaterial({map: leafTexture, color: 0x71AA34, side: THREE.DoubleSide, flatShading: true}),
+  new THREE.MeshStandardMaterial({map: leafTexture, color: 0x6F9940, side: THREE.DoubleSide, flatShading: true}),
+  new THREE.MeshStandardMaterial({map: leafTexture, color: 0xA9E79B, side: THREE.DoubleSide, flatShading: true})
     ];
 
 // Sun light setup using a directional light to simulate sunlight
@@ -709,13 +714,17 @@ function createTree(instructions, branchLength, branchAngle) {
 
       // add leaves to the end of a branch
       if (instructions[i + 1] === "]" || i === instructions.length - 1) {
-        for (let j = 0; j < 1; j++) {
+        for (let j = 0; j < leafClumpsPerBranch; j++) {
           const leaves = new THREE.Mesh(leafGeometry, leafMaterials[Math.floor(Math.random() * leafMaterials.length)]);
           leaves.castShadow = true;
-          const size = 0.6 + Math.random() * 0.5;
-          leaves.scale.set(size, size, size);
 
-          leaves.position.set(endX + (Math.random() - 0.5) * 0.8, endY + (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8);
+          // Squashes and turns each clump differently so no two look alike
+          const size = 0.5 + Math.random() * 0.4;
+          leaves.scale.set(size * (0.8 + Math.random() * 0.6), size * (0.5 + Math.random() * 0.4), size * (0.8 + Math.random() * 0.6));
+          leaves.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+
+          // Spreads the clumps around the branch tip, with extra depth so the tree looks less flat
+          leaves.position.set(endX + (Math.random() - 0.5) * 1.2, endY + (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 1.2);
           tree.add(leaves);
         }
       }
