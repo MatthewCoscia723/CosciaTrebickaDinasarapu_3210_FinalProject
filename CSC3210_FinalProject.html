@@ -510,22 +510,42 @@ moonLight.shadow.camera.near = 1;
 moonLight.shadow.camera.far = 250;
 
 // Flashlight setup using a spotlight to simulate a flashlight
-const flashLight = new THREE.SpotLight(0xffffff, 1.35);
+const flashLight = new THREE.SpotLight(0xffffff, 2.5);
 flashLight.visible = false;
-flashLight.distance = 40;
-flashLight.angle = Math.PI / 6;
-flashLight.penumbra = 0.3;
+flashLight.distance = 45;
+flashLight.angle = Math.PI / 7;
+flashLight.penumbra = 0.2;
 
 // Cast shadows from the flashlight
 flashLight.castShadow = true;
 
 // Shadow map size for the flashlight
-flashLight.shadow.mapSize.width = 1024;
-flashLight.shadow.mapSize.height = 1024;
+flashLight.shadow.mapSize.width = 2048;
+flashLight.shadow.mapSize.height = 2048;
+
+// Configure the flashlight shadow camera
+flashLight.shadow.camera.near = 0.5;
+flashLight.shadow.camera.far = 45;
+flashLight.shadow.bias = -0.00015;
 
 // Adds the flashlight and its target to the scene
 scene.add(flashLight);
 scene.add(flashLight.target);
+
+// Create a group for the imported flashlight model
+const flashlightModel = new THREE.Group();
+
+// Position the flashlight in the player's right-hand area
+flashlightModel.position.set(0.72, -0.43, -0.85);
+
+// Attach the flashlight model to the camera
+camera.add(flashlightModel);
+flashlightModel.visible = false;
+
+// Create a point at the front of the flashlight lens
+const flashLightEmitter = new THREE.Object3D();
+flashLightEmitter.position.set(0, 0, -0.405);
+flashlightModel.add(flashLightEmitter);
 
 // Set up the sky colors for different times of the day
 const twilightSkyColor = new THREE.Color(0xd97a5f);
@@ -1646,6 +1666,23 @@ let suspenseSoundTimer = 15;
 // Loader that reads .glb 3D model files
 const gltfLoader = new THREE.GLTFLoader();
 
+// Load the external flashlight model
+gltfLoader.load("assets/flashlight.glb", function(gltf) {
+  const model = gltf.scene;
+
+  model.traverse(function(child) {
+    if (child.isMesh) {
+      child.castShadow = false;
+      child.receiveShadow = false;
+    }
+  });
+
+  // Add the imported model to the flashlight group
+  flashlightModel.add(model);
+}, undefined, function(error) {
+  console.error("Error loading flashlight model:", error);
+});
+
 // Loads the creature's 3D model and adds it to the creature group once the file finishes downloading
 gltfLoader.load("assets/creature.glb", function(gltf) {
   const creatureModel = gltf.scene;
@@ -2530,18 +2567,24 @@ function animate() {
     camera.rotation.y = yaw;
   }
   
-  // Position the flashlight at the camera's location and orient it in the direction the camera is facing
-  flashLight.position.set(
-    camera.position.x,
-    camera.position.y,
-    camera.position.z
+  // Display the flashlight model when the flashlight is turned on.
+  flashlightModel.visible = 
+    gameStarted && !gameOver && flashLight.visible;
+
+  // Position the flashlight's light source at the model's lens
+  flashLight.position.copy(
+    flashLightEmitter.getWorldPosition(flashLightDirection)
   );
 
-  // Get the direction the camera is facing to orient the flashlight
+  // Get the direction the camera is facing.
   camera.getWorldDirection(flashLightDirection);
 
-  // Position the flashlight's target slightly ahead of the camera in the direction it is facing
-  flashLight.target.position.copy(camera.position).add(flashLightDirection);
+  // Position the flashlight's target ahead of the camera
+  flashLight.target.position.copy(camera.position).addScaledVector(flashLightDirection, 20);
+
+  // Update the flashlight target
+  flashLight.target.updateMatrixWorld();
+  
 
   // Record the creature's previous position and state
   const audioCreaturePreviousX = creature.position.x;
