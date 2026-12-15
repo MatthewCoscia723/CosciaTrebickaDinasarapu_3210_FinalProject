@@ -279,7 +279,7 @@ loadGameSound(playerFootsteps, "footsteps.wav", true, 0.45);
 loadGameSound(campfireSound, "campfire.wav", true, 3.0);
 loadGameSound(creatureGrowlSound, "creature_growl.wav", true, 0.7);
 loadGameSound(creatureDetectSound, "creature_detect.m4a", false, 0.65);
-loadGameSound(creatureAttackSound, "creature_attack.ogg", false, 0.2);
+loadGameSound(creatureAttackSound, "creature_attack.mp3", false, 0.8);
 loadGameSound(creatureFootsteps, "creature_footsteps.mp3", true, 0.5);
 loadGameSound(heartbeatSound, "heartbeat.wav", true, 0.75);
 loadGameSound(heavyBreathingSound, "heavy_breathing.wav", true, 0.65);
@@ -288,8 +288,8 @@ loadGameSound(distantScreamSound, "distant_scream.mp3", false, 0.4);
 
 // Load gameplay and screen audio
 loadGameSound(batteryCollectSound, "battery_pickup.mp3", false, 0.6);
-loadGameSound(flashlightOnSound, "flashlight_on.mp3", false, 0.5);
-loadGameSound(flashlightOffSound, "flashlight_off.mp3", false, 0.5);
+loadGameSound(flashlightOnSound, "flashlight_on.wav", false, 1.0);
+loadGameSound(flashlightOffSound, "flashlight_off.wav", false, 1.0);
 loadGameSound(titleAmbience, "title_ambience.ogg", true, 0.25);
 loadGameSound(gameOverSound, "game_over.wav", false, 0.4);
 loadGameSound(victorySound, "victory.wav", false, 0.4);
@@ -1572,6 +1572,13 @@ const gltfLoader = new THREE.GLTFLoader();
 gltfLoader.load("assets/flashlight.glb", function(gltf) {
   const model = gltf.scene;
 
+  // Adjust the scale of the flashlight
+  model.scale.setScalar(0.4);
+
+  // Rotate the flashlight to face forward
+  model.rotation.y = Math.PI / 2;
+
+  // Prevent the flashlight from casting unwanted shadows
   model.traverse(function(child) {
     if (child.isMesh) {
       child.castShadow = false;
